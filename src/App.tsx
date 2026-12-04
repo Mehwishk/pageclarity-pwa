@@ -179,7 +179,7 @@ function Home({ onSearch, onProfile, onBookstore, onLogin, onSignup }: { onSearc
           <button className="sheet-handle" onClick={() => setSwitcherOpen(false)} aria-label="Close profile switcher" />
           <span className="eyebrow">READING FOR</span>
           <h2>Choose a child</h2>
-          <p>Book results will use the selected child’s values and sensitivity settings.</p>
+          <p>Book results will use the selected child’s content preferences.</p>
           <div className="switcher-profiles">
             {profiles.length === 0 && <div className="no-profiles"><span><Icon name="user" /></span><strong>You’re scanning as a guest</strong><p>You can scan any book now. Create a profile whenever you want personalized guidance.</p></div>}
             {profiles.length > 0 && <button className={activeId === 0 ? "selected guest-choice" : "guest-choice"} onClick={() => switchChild(0)}>
@@ -635,7 +635,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
           <div className="settings-title"><span><Icon name="user" /></span><div><h2>Child Profile</h2><p>Basic details for better guidance</p></div></div>
           <label className="field"><span>Child’s name</span><input placeholder="Enter name" value={name} onChange={(event) => setName(event.target.value)} /></label>
           <label className="field"><span>Age range</span><select value={age} onChange={(event) => setAge(event.target.value)}><option>0–2 years</option><option>3–4 years</option><option>5–6 years</option><option>7–8 years</option><option>9–10 years</option><option>11–12 years</option><option>13–14 years</option><option>15–16 years</option><option>17–18 years</option></select></label>
-          <div className="field"><span>Values profile</span><div className="profile-pills three-options">{presetNames.map((item) => <button className={profile === item ? "selected" : ""} onClick={() => selectValuesProfile(item)} key={item}>{item}</button>)}</div><small className="preset-description">{presetDescriptions[profile]}</small></div>
+          <div className="field"><span>Content preferences</span><div className="profile-pills three-options">{presetNames.map((item) => <button className={profile === item ? "selected" : ""} onClick={() => selectValuesProfile(item)} key={item}>{item}</button>)}</div><small className="preset-description">{presetDescriptions[profile]}</small></div>
         </section>
         <section className="settings-card sensitivity">
           <div className="settings-title"><span><Icon name="settings" /></span><div><h2>Flag Sensitivity</h2><p>Choose the minimum level you want highlighted</p></div></div>
@@ -715,7 +715,7 @@ function SettingsOverview({ navigate, addProfile, editProfile, onLogin, onSignup
         {isAuthenticated && <section className="profile-summary-section">
           <div className="settings-section-heading"><div><span className="eyebrow">FAMILY PROFILES</span><h2>Your children</h2></div></div>
           <div className="profile-summary-list">
-            {profiles.length === 0 && <div className="empty-profile-summary"><Icon name="user" /><strong>No child profiles yet</strong><p>Add one for age-aware, values-based book guidance.</p></div>}
+            {profiles.length === 0 && <div className="empty-profile-summary"><Icon name="user" /><strong>No child profiles yet</strong><p>Add one for book guidance based on their age and your content preferences.</p></div>}
             {profiles.map((item, index) => <div className={`child-summary ${activeId === item.id ? "active-child" : ""}`} key={item.id}>
               <button className="child-main" onClick={() => selectActive(item.id)} aria-label={`Use ${item.name} as active profile`}>
                 <span className={`child-avatar child-${index % 3}`}>{item.name.charAt(0).toUpperCase()}</span>
