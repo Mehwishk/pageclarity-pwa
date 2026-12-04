@@ -8,6 +8,7 @@ export type Book = {
   publisher?: string;
   description?: string;
   coverUrl?: string;
+  categories?: string[]; // Google Books subject categories
 };
 
 export type CategoryResult = {
@@ -46,7 +47,7 @@ async function getJson(url: string) {
 
 type GoogleVolume = {
   volumeInfo?: {
-    title?: string; subtitle?: string; authors?: string[]; publishedDate?: string; publisher?: string; description?: string;
+    title?: string; subtitle?: string; authors?: string[]; categories?: string[]; publishedDate?: string; publisher?: string; description?: string;
     imageLinks?: { thumbnail?: string; smallThumbnail?: string };
     industryIdentifiers?: { type: string; identifier: string }[];
   };
@@ -64,6 +65,7 @@ function fromGoogle(item: GoogleVolume): Book | null {
     publisher: info.publisher,
     description: info.description?.replace(/<[^>]+>/g, "").slice(0, 4000),
     coverUrl: https(info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail),
+    categories: info.categories,
   };
 }
 
@@ -131,7 +133,7 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 }
 
 export function analyzeBook(book: Book): Promise<Analysis> {
-  const { coverUrl: _cover, ...details } = book;
+  const { coverUrl: _cover, categories: _categories, ...details } = book;
   return postJson<Analysis>("/api/analyze", details);
 }
 
@@ -144,4 +146,42 @@ export type ReportReason = "too_high" | "too_low" | "wrong_details" | "missing";
 /** Sends a parent's report that a result looks wrong. It never changes the result by itself. */
 export function reportAnalysis(book: Book, category: string, reason: ReportReason, note: string): Promise<{ ok: boolean }> {
   return postJson("/api/report", { title: book.title, authors: book.authors, category, reason, note: note.trim() || undefined });
+}
+
+// ----- Free cross-check against library subject tags -----
+
+/** Library subject tags for a book (Open Library, plus Google Books categories). Free; empty on failure. */
+export async function getSubjectTags(book: Book): Promise<string[]> {
+  const fields = "fields=subject&limit=1";
+  const url = book.isbn
+    ? `https://openlibrary.org/search.json?q=isbn:${encodeURIComponent(book.isbn)}&${fields}`
+    : `https://openlibrary.org/search.json?title=${encodeURIComponent(book.title)}${book.authors[0] ? `&author=${encodeURIComponent(book.authors[0])}` : ""}&${fields}`;
+  let subjects: string[] = [];
+  try {
+    subjects = (await getJson(url)).docs?.[0]?.subject || [];
+  } catch {
+    // Open Library unavailable: use Google's categories only.
+  }
+  return [...new Set([...(book.categories || []), ...subjects])];
+}
+
+// Tags that clearly point to a category. Word boundaries stop partial matches ("war" does not match "award").
+const TAG_PATTERNS: Record<string, RegExp> = {
+  "LGBTQ+ Themes": /\b(lgbt\w*|gay|lesbians?|bisexual\w*|transgender\w*|queer|same-sex|homosexual\w*|gender identity|non-?binary)\b/i,
+  "Sexual Content": /\b(sex|sexual\w*|erotic\w*|rape|teenage pregnancy)\b/i,
+  "Substance Use": /\b(drugs?|alcohol\w*|substance abuse|addiction|drinking|smoking|marijuana)\b/i,
+  "Violence": /\b(violence|murder\w*|killing|war|warfare|battles?|shootings?|genocide|holocaust|torture)\b/i,
+  "Mature Themes": /\b(death|dying|grief|suicide|self-harm|depression|racism|divorce|bullying|abuse|mental illness|slavery)\b/i,
+};
+
+export type TagMismatch = { category: string; tags: string[] };
+
+/** Categories the analysis rated "None" although the book's library tags mention them. */
+export function findTagMismatches(tags: string[], analysis: Analysis): TagMismatch[] {
+  return analysis.categories.flatMap((item) => {
+    const pattern = TAG_PATTERNS[item.name];
+    if (!pattern || item.status !== "None") return [];
+    const matching = tags.filter((tag) => pattern.test(tag));
+    return matching.length ? [{ category: item.name, tags: matching.slice(0, 2) }] : [];
+  });
 }

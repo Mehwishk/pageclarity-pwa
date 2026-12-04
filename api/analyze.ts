@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { bookKey, getCachedAnalysis, saveAnalyses } from "./_lib/cache.js";
+import { getBookContext } from "./_lib/context.js";
 import { AnalysisSchema, BookInputSchema, MODEL, SYSTEM_PROMPT, analysisUserMessage, client, normalizeAnalysis } from "./_lib/claude.js";
 
 // POST /api/analyze  body: { title, authors[], isbn?, year?, publisher?, description? }
@@ -23,6 +24,8 @@ export async function POST(request: Request): Promise<Response> {
   if (cached) return Response.json(cached, { headers: { "X-PageClarity-Cache": "hit" } });
 
   try {
+    // Free background (library subjects, Wikipedia) for books seen for the first time.
+    const context = await getBookContext(book);
     const response = await client.beta.messages.parse({
       model: MODEL,
       max_tokens: 16000,
@@ -30,7 +33,7 @@ export async function POST(request: Request): Promise<Response> {
       fallbacks: "default",
       output_config: { effort: "medium", format: betaZodOutputFormat(AnalysisSchema) },
       system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: analysisUserMessage(book) }],
+      messages: [{ role: "user", content: analysisUserMessage(book, context) }],
     });
 
     if (response.stop_reason === "refusal" || !response.parsed_output) {

@@ -5175,3 +5175,67 @@ body,
   flex-shrink: 0;
   margin-top: 1px;
 }
+
+/* ===== Camera: light button, "type the ISBN" link, longer tips ===== */
+.camera-view > p {
+  max-width: 300px;
+  padding: 0 16px;
+  text-align: center;
+  line-height: 1.5;
+}
+.torch-button {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 20px;
+  border: 1px solid #ffffff40;
+  background: #0d1e28b3;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.torch-button.on {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: var(--navy);
+}
+.type-isbn {
+  position: relative;
+  z-index: 1;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: #ffffffd9;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.camera-live .type-isbn {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 2;
+  padding: 8px 12px;
+  border-radius: 20px;
+  border: 1px solid #ffffff40;
+  background: #0d1e28b3;
+  color: #fff;
+  font-size: 12px;
+  text-decoration: none;
+}
+.camera-typing .camera-feed {
+  opacity: 0.15;
+}
+.camera-typing > p {
+  display: none;
+}

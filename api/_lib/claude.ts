@@ -49,11 +49,12 @@ Rules:
 - "status" is the overall level: None (absent), Mild, Present (notable but not intense), Moderate, Strong.
 - "presence" is how often it appears; "intensity" is how explicit it is. Use None for both when status is None.
 - "context" is one or two plain sentences on what happens and how it is handled. No graphic detail, and avoid major spoilers where you can.
+- You may also be given library subject headings and an encyclopedia excerpt about the book. Use them as evidence: a subject heading such as "Gay parents" or "Death" means that content is in the book. Use only what the excerpt says about this book; it can be incomplete, and it never overrides what you know for certain.
 - Base the analysis on what you actually know about this specific book. If you do not recognize it, or only know it vaguely, set known to false and confidence to "low", rely only on the provided description, and say in the summary that the analysis is limited. Never invent plot details.
 - Give exactly two conversation starters.`;
 
 /** The user message for one book. Shared by the live endpoint and the batch script. */
-export function analysisUserMessage(book: BookInput): string {
+export function analysisUserMessage(book: BookInput, context?: { subjects?: string[]; encyclopedia?: string }): string {
   const details = [
     `Title: ${book.title}`,
     book.authors.length ? `Author(s): ${book.authors.join(", ")}` : null,
@@ -61,6 +62,8 @@ export function analysisUserMessage(book: BookInput): string {
     book.year ? `Published: ${book.year}` : null,
     book.publisher ? `Publisher: ${book.publisher}` : null,
     book.description ? `Publisher description:\n${book.description}` : null,
+    context?.subjects?.length ? `Library subject headings: ${context.subjects.join("; ")}` : null,
+    context?.encyclopedia ? `Encyclopedia excerpt (Wikipedia):\n${context.encyclopedia}` : null,
   ].filter(Boolean).join("\n");
   return `Analyze this book:\n\n${details}`;
 }

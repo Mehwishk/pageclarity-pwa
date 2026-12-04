@@ -66,6 +66,12 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
   A category is a "PROFILE HIGHLIGHT" only when the book's status reaches the child's level.
 - **Fit score** ("Fit for Maya: 40/100"): starts at 100, minus Mild 4 / Present 6 / Moderate 10 / Strong 16 per category,
   doubled for highlighted categories, clamped 30–99. These weights are a product choice, not a validated scale.
+- **Free background:** on a cache miss, `api/_lib/context.ts` adds Open Library subject headings and the plot/themes/
+  controversy sections of the book's Wikipedia article to the analysis prompt (also used by `npm run library`).
+- **Tag cross-check:** Results fetches Open Library subjects (+ Google categories) in the browser and warns
+  ("Worth a second look") when a tag points to a category the analysis rated None. Free, no AI call.
+- **Camera:** uses the browser's BarcodeDetector when available, else ZXing (TRY_HARDER); 1080p + continuous focus,
+  light button where the phone supports it, tips after 8 s, "Type the ISBN instead" at any time.
 - **Parent reports:** the report sheet POSTs to `/api/report` -> Supabase table `book_reports` (no names, emails or IPs).
   Reports never change a result; `npm run reports [-- minimum]` lists them grouped by book, category and reason.
 - Env vars (see `.env.example`): `ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (all server only), optional `VITE_GOOGLE_BOOKS_KEY`, optional `VITE_API_BASE`.

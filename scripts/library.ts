@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { bookKey, cacheEnabled, checkConnection, getCachedKeys, saveAnalyses, type CacheRow } from "../api/_lib/cache.js";
+import { getBookContext, type BookContext } from "../api/_lib/context.js";
 import { AnalysisSchema, MODEL, SYSTEM_PROMPT, analysisUserMessage, client, normalizeAnalysis } from "../api/_lib/claude.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -54,6 +55,15 @@ async function submit(): Promise<BatchState | null> {
   console.log(`${listed.length} books in the list, ${saved.size} already saved, ${books.length} to analyze.`);
   if (books.length === 0) return null;
 
+  // Free background for each book. One book at a time with a pause, to stay well
+  // inside Wikipedia's and Open Library's rate limits.
+  const contexts = new Map<string, BookContext>();
+  for (const [index, book] of books.entries()) {
+    contexts.set(book.id, await getBookContext({ title: book.title, authors: book.author ? [book.author] : [] }));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if ((index + 1) % 50 === 0) console.log(`Gathered background for ${index + 1} of ${books.length} books.`);
+  }
+
   const batch = await client.messages.batches.create({
     requests: books.map((book) => ({
       custom_id: book.id,
@@ -62,7 +72,7 @@ async function submit(): Promise<BatchState | null> {
         max_tokens: 16000,
         output_config: { effort: "medium", format: zodOutputFormat(AnalysisSchema) },
         system: SYSTEM_PROMPT,
-        messages: [{ role: "user", content: analysisUserMessage({ title: book.title, authors: book.author ? [book.author] : [] }) }],
+        messages: [{ role: "user", content: analysisUserMessage({ title: book.title, authors: book.author ? [book.author] : [] }, contexts.get(book.id)) }],
       },
     })),
   });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser";
 import { BarcodeFormat, DecodeHintType } from "@zxing/library";
-import { analyzeBook, cleanIsbn, identifyCover, isIsbn, lookupBook, type Analysis, type Book, reportAnalysis, type ReportReason } from "./bookService";
+import { analyzeBook, cleanIsbn, identifyCover, isIsbn, lookupBook, type Analysis, type Book, reportAnalysis, type ReportReason, getSubjectTags, findTagMismatches, type TagMismatch } from "./bookService";
 import logoMark from "./assets/pageclarity-logo-mark.svg";
 
 type Screen = "home" | "guestSetup" | "loading" | "results" | "history" | "settings" | "profile" | "accessibility" | "privacy" | "privacyPolicy" | "sources" | "contact" | "login" | "signup" | "bookstore" | "compare";
@@ -313,6 +313,14 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
     return { ...lens, score, verdict: realVerdict(score) };
   };
   const [coverFailed, setCoverFailed] = useState(false);
+  // Free cross-check: library subject tags that mention content the analysis rated "None".
+  const [tagMismatches, setTagMismatches] = useState<TagMismatch[]>([]);
+  useEffect(() => {
+    if (!book || !analysis) { setTagMismatches([]); return; }
+    let cancelled = false;
+    getSubjectTags(book).then((tags) => { if (!cancelled) setTagMismatches(findTagMismatches(tags, analysis)); });
+    return () => { cancelled = true; };
+  }, [book, analysis]);
   const showCover = Boolean(book?.coverUrl) && !coverFailed;
   const clearCount = resultCategories.filter((item) => item.status === "None").length;
   const displayTitle = book?.title || "Charlotte’s Web";
@@ -420,6 +428,10 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
         {analysis && (analysis.confidence === "low" || !analysis.known) && <section className="confidence-warning" role="note">
           <Icon name="search" size={20} />
           <div><strong>Limited information</strong><p>We don’t know this book well, so this rating relies mostly on the publisher’s description. Skim it yourself before deciding.</p></div>
+        </section>}
+        {tagMismatches.length > 0 && <section className="confidence-warning" role="note">
+          <Icon name="search" size={20} />
+          <div><strong>Worth a second look</strong><p>Library catalogs tag this book with {tagMismatches.map((item) => `“${item.tags[0]}”`).join(", ")}, but our analysis found no {tagMismatches.map((item) => item.category).join(" or ")}. Check this part yourself.</p></div>
         </section>}
         <section className={`clarity-strip fit-strip fit-${profile.score >= 85 ? "good" : profile.score >= 70 ? "mid" : "low"}`}>
           <p className="fit-explainer">How well this book matches {readerName}’s content preferences. Every book starts at 100. Points come off for content in the book, and twice as many for categories you flag.</p>
@@ -938,7 +950,22 @@ function AuthScreen({ mode, onBack, onSwitch, onComplete }: { mode: "login" | "s
   );
 }
 
-const barcodeHints = new Map([[DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13]]]);
+const barcodeHints = new Map<DecodeHintType, unknown>([[DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13]], [DecodeHintType.TRY_HARDER, true]]);
+
+// The browser's own barcode reader (Chrome on Android, some others). Faster and better with
+// glare and angles than the JavaScript reader, which is the fallback everywhere else.
+type NativeBarcodeDetector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
+async function nativeIsbnDetector(): Promise<NativeBarcodeDetector | null> {
+  const Detector = (window as unknown as { BarcodeDetector?: { new (options: { formats: string[] }): NativeBarcodeDetector; getSupportedFormats?: () => Promise<string[]> } }).BarcodeDetector;
+  if (!Detector) return null;
+  try {
+    const formats = await Detector.getSupportedFormats?.();
+    if (formats && !formats.includes("ean_13")) return null;
+    return new Detector({ formats: ["ean_13"] });
+  } catch {
+    return null;
+  }
+}
 
 function BookstoreMode({ onBack, onResults, onCompare, onFound }: { onBack: () => void; onResults: () => void; onCompare: () => void; onFound: (query: string) => void }) {
   const [scanned] = useState(2);
@@ -948,7 +975,11 @@ function BookstoreMode({ onBack, onResults, onCompare, onFound }: { onBack: () =
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [manualIsbn, setManualIsbn] = useState("");
+  const [manualOpen, setManualOpen] = useState(false);
+  const [torch, setTorch] = useState<"unsupported" | "off" | "on">("unsupported");
+  const [struggling, setStruggling] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const trackRef = useRef<MediaStreamTrack | null>(null);
   const scanModeRef = useRef(scanMode);
   const foundRef = useRef(false);
   scanModeRef.current = scanMode;
@@ -956,29 +987,92 @@ function BookstoreMode({ onBack, onResults, onCompare, onFound }: { onBack: () =
   const finish = (query: string) => {
     if (foundRef.current) return;
     foundRef.current = true;
+    navigator.vibrate?.(60);
     onFound(query);
   };
 
   useEffect(() => {
     let controls: IScannerControls | undefined;
+    let stream: MediaStream | undefined;
+    let timer: number | undefined;
     let cancelled = false;
+    const onCode = (text: string) => {
+      if (scanModeRef.current !== "isbn" || !isIsbn(text)) return;
+      setFlash(true);
+      finish(cleanIsbn(text));
+    };
     (async () => {
-      if (!navigator.mediaDevices?.getUserMedia || !videoRef.current) { setCamera("unavailable"); return; }
+      const video = videoRef.current;
+      if (!navigator.mediaDevices?.getUserMedia || !video) { setCamera("unavailable"); return; }
       try {
-        const reader = new BrowserMultiFormatReader(barcodeHints, { delayBetweenScanAttempts: 150 });
-        controls = await reader.decodeFromConstraints({ video: { facingMode: { ideal: "environment" } } }, videoRef.current, (result) => {
-          if (!result || scanModeRef.current !== "isbn") return;
-          const text = result.getText();
-          if (isIsbn(text)) { setFlash(true); finish(cleanIsbn(text)); }
-        });
-        if (cancelled) controls.stop(); else setCamera("live");
+        // A sharper picture than the default 640x480 makes small barcodes readable.
+        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+        if (cancelled) { stream.getTracks().forEach((track) => track.stop()); return; }
+        const track = stream.getVideoTracks()[0];
+        trackRef.current = track;
+        const capabilities = (track.getCapabilities?.() || {}) as { torch?: boolean; focusMode?: string[] };
+        if (capabilities.focusMode?.includes("continuous")) {
+          track.applyConstraints({ advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] }).catch(() => undefined);
+        }
+        if (capabilities.torch) setTorch("off");
+
+        const native = await nativeIsbnDetector();
+        if (cancelled) return;
+        if (native) {
+          video.srcObject = stream;
+          await video.play().catch(() => undefined);
+          const scan = async () => {
+            if (cancelled) return;
+            if (video.readyState >= 2) {
+              try {
+                const codes = await native.detect(video);
+                codes.forEach((code) => onCode(code.rawValue));
+              } catch {
+                // a frame that couldn't be read; try the next one
+              }
+            }
+            timer = window.setTimeout(scan, 120);
+          };
+          void scan();
+        } else {
+          const reader = new BrowserMultiFormatReader(barcodeHints, { delayBetweenScanAttempts: 100 });
+          controls = await reader.decodeFromStream(stream, video, (result) => { if (result) onCode(result.getText()); });
+          if (cancelled) { controls.stop(); return; }
+        }
+        setCamera("live");
       } catch {
         if (!cancelled) setCamera("unavailable");
       }
     })();
-    return () => { cancelled = true; controls?.stop(); };
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controls?.stop();
+      stream?.getTracks().forEach((track) => track.stop());
+      trackRef.current = null;
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // After a few seconds without a read, offer tips and the typed ISBN.
+  useEffect(() => {
+    setStruggling(false);
+    if (camera !== "live" || scanMode !== "isbn") return;
+    const timeout = window.setTimeout(() => setStruggling(true), 8000);
+    return () => window.clearTimeout(timeout);
+  }, [camera, scanMode]);
+
+  const toggleTorch = async () => {
+    const track = trackRef.current;
+    if (!track || torch === "unsupported") return;
+    const next = torch === "on" ? "off" : "on";
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next === "on" } as MediaTrackConstraintSet] });
+      setTorch(next);
+    } catch {
+      setTorch("unsupported");
+    }
+  };
 
   const captureCover = async () => {
     const video = videoRef.current;
@@ -1019,16 +1113,18 @@ function BookstoreMode({ onBack, onResults, onCompare, onFound }: { onBack: () =
     <main className={`screen bookstore-screen ${flash ? "captured" : ""}`}>
       <header className="camera-header"><button className="icon-button" onClick={onBack} aria-label="Go back"><Icon name="arrow" /></button><div><strong>Rapid Scan</strong><span>ISBN or book cover</span></div><span className="offline-dot">{camera === "live" ? "LIVE" : camera === "starting" ? "STARTING" : "NO CAMERA"}</span></header>
       <div className="camera-mode-switch" role="radiogroup" aria-label="Scan type"><button className={scanMode === "isbn" ? "selected" : ""} role="radio" aria-checked={scanMode === "isbn"} onClick={() => { setScanMode("isbn"); setMessage(null); }}><Icon name="scan" size={15} /> ISBN barcode</button><button className={scanMode === "cover" ? "selected" : ""} role="radio" aria-checked={scanMode === "cover"} onClick={() => { setScanMode("cover"); setMessage(null); }}><Icon name="book" size={15} /> Book cover</button></div>
-      <div className={`camera-view camera-${camera}`}>
+      <div className={`camera-view camera-${camera} ${manualOpen ? "camera-typing" : ""}`}>
         <video ref={videoRef} className="camera-feed" muted playsInline autoPlay aria-hidden="true" />
         <div className="camera-grain" />
         {camera === "starting" && (scanMode === "isbn" ? <div className="barcode-art"><i /><i /><i /><i /><i /><i /><i /><i /><i /></div> : <div className="cover-scan-art"><span>THE</span><strong>WILD<br />ROBOT</strong><i /><small>PETER BROWN</small></div>)}
-        {camera !== "unavailable" && <div className={`scan-reticle ${scanMode}`}><span /><span /><span /><span /><div><Icon name={scanMode === "isbn" ? "scan" : "book"} size={18} /> Align {scanMode === "isbn" ? "an ISBN barcode" : "the entire book cover"}</div></div>}
-        {camera === "unavailable" ? <form className="camera-fallback" onSubmit={submitManual}>
-          <p>Camera isn’t available. Allow camera access in your browser settings, or type the ISBN.</p>
+        {camera === "live" && torch !== "unsupported" && <button className={`torch-button ${torch === "on" ? "on" : ""}`} onClick={toggleTorch} aria-pressed={torch === "on"} aria-label={torch === "on" ? "Turn off light" : "Turn on light"}><Icon name="sparkle" size={18} /> {torch === "on" ? "Light on" : "Light"}</button>}
+        {camera !== "unavailable" && !manualOpen && <div className={`scan-reticle ${scanMode}`}><span /><span /><span /><span /><div><Icon name={scanMode === "isbn" ? "scan" : "book"} size={18} /> Align {scanMode === "isbn" ? "an ISBN barcode" : "the entire book cover"}</div></div>}
+        {camera === "unavailable" || manualOpen ? <form className="camera-fallback" onSubmit={submitManual}>
+          <p>{camera === "unavailable" ? "Camera isn’t available. Allow camera access in your browser settings, or type the ISBN." : "Type the ISBN printed above the barcode (it starts with 978 or 979)."}</p>
           <div><input id="manual-isbn" inputMode="numeric" placeholder="ISBN, e.g. 9780064400558" aria-label="ISBN" value={manualIsbn} onChange={(event) => setManualIsbn(event.target.value)} /><button type="submit">Look up</button></div>
-        </form> : <p>{message || (scanMode === "isbn" ? "Hold steady · Barcodes scan automatically" : "Keep the title and author inside the frame, then tap the shutter")}</p>}
-        {camera === "unavailable" && message && <p className="camera-message" role="status">{message}</p>}
+        </form> : <p>{message || (scanMode === "isbn" ? (struggling ? `Having trouble? Move a little closer, tilt the book to avoid glare${torch !== "unsupported" ? ", or turn on the light" : ", or find brighter light"}. Mass-market paperbacks: scan the barcode inside the front cover.` : "Hold steady · Barcodes scan automatically") : "Keep the title and author inside the frame, then tap the shutter")}</p>}
+        {(camera === "unavailable" || manualOpen) && message && <p className="camera-message" role="status">{message}</p>}
+        {camera !== "unavailable" && scanMode === "isbn" && <button className="type-isbn" onClick={() => { setManualOpen(!manualOpen); setMessage(null); }}>{manualOpen ? "Use the camera" : "Type the ISBN instead"}</button>}
       </div>
       <div className="camera-controls">
         <div className="scan-tray">
