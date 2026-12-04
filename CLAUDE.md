@@ -28,8 +28,8 @@ Repo: github.com/Mehwishk/pageclarity-pwa (branch: main)
 
   src/App.tsx          <- ALL screens as React components (single file)
   src/main.tsx         <- React entry point
-  src/index.css        <- ALL styles (append CSS fixes at the bottom). NOTE: currently the
-                          minified one-line version recovered from the build output.
+  src/index.css        <- ALL styles, formatted and split into ===== sections per screen.
+                          Rules lower in the file win; append fixes at the bottom.
   src/assets/pageclarity-logo-mark.svg  <- teal rounded-square logo
   public/              <- PWA icons
   vite.config.ts       <- PWA manifest lives here (vite-plugin-pwa)
