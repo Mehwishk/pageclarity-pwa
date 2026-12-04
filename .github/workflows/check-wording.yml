@@ -1,0 +1,30 @@
+name: Check saved wording
+
+# Free check (no AI calls) of saved analyses for outdated or judgmental wording.
+# Run it from GitHub: Actions -> Check saved wording -> Run workflow.
+# Tick "redo" to remove the flagged analyses so they are analyzed again under
+# the current wording rules (then run "Build book library").
+
+on:
+  workflow_dispatch:
+    inputs:
+      redo:
+        description: "Remove flagged analyses so they are redone"
+        type: boolean
+        default: false
+
+jobs:
+  check-wording:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run audit-wording -- ${{ inputs.redo && '--redo' || '' }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

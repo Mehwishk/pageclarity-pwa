@@ -146,3 +146,36 @@ export async function countRecentReports(key: string): Promise<number> {
   if (error) { console.error("report count failed", error.message); return 0; }
   return count ?? 0;
 }
+
+/** New analyses made by the live app (not the batch library) in the last few hours. */
+export async function countLiveAnalyses(hours: number): Promise<number> {
+  const client = db();
+  if (!client) return 0;
+  const since = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+  const { count, error } = await client.from(TABLE).select("book_key", { count: "exact", head: true }).eq("source", "live").gte("created_at", since);
+  if (error) { console.error("analysis count failed", error.message); return 0; }
+  return count ?? 0;
+}
+
+/** Every saved analysis (for offline checks). */
+export async function listAnalyses(): Promise<{ book_key: string; title: string; author: string | null; analysis: Analysis }[]> {
+  const client = db();
+  if (!client) throw new Error("SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing.");
+  const rows: { book_key: string; title: string; author: string | null; analysis: Analysis }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await client.from(TABLE).select("book_key,title,author,analysis").order("book_key").range(from, from + 999);
+    if (error) throw new Error(`read failed: ${error.message}`);
+    rows.push(...(data as typeof rows));
+    if (!data || data.length < 1000) return rows;
+  }
+}
+
+/** Deletes saved analyses so they are analyzed again. */
+export async function deleteAnalyses(keys: string[]): Promise<void> {
+  const client = db();
+  if (!client) throw new Error("SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing.");
+  for (let i = 0; i < keys.length; i += 200) {
+    const { error } = await client.from(TABLE).delete().in("book_key", keys.slice(i, i + 200));
+    if (error) throw new Error(`delete failed: ${error.message}`);
+  }
+}

@@ -1,0 +1,80 @@
+// Free wording check of saved analyses (no AI calls). Looks for outdated or
+// judgmental language, mainly around LGBTQ+ content, in results saved before the
+// respectful-language rules were added to the analysis instructions.
+//
+//   npm run audit-wording            list the analyses that need a second look
+//   npm run audit-wording -- --redo  also delete them, so they are analyzed again
+//                                    (by `npm run library -- run`, or at the next scan)
+//
+// Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.
+
+import { deleteAnalyses, listAnalyses } from "../api/_lib/cache.js";
+import type { Analysis } from "../api/_lib/claude.js";
+
+type Rule = { label: string; pattern: RegExp; lgbtqOnly?: boolean };
+
+const RULES: Rule[] = [
+  { label: "outdated term", pattern: /\bhomosexual(s|ity)?\b|\btranssexual\b|\btransgendered\b|\bsexual preference\b|\bsame-sex attraction\b/i },
+  { label: "loaded phrase", pattern: /\b(gay|homosexual|alternative|lgbtq?\+?|transgender) (lifestyle|agenda)\b|\blifestyle choice\b/i },
+  { label: "implies other families aren't normal", pattern: /\b(normal|traditional|natural) (family|families|couple|relationship|marriage)\b/i },
+  { label: "frames LGBTQ+ as promotion", pattern: /\b(promot|push|normaliz|endors|advocat)\w* (of )?(homosexual|gay|lesbian|lgbtq?\+?|transgender|same-sex|gender)/i },
+  { label: "judgmental word", pattern: /\b(inappropriate|objectionable|immoral|sinful|unnatural|deviant|controversial|troubling|concerning|explicit)\b/i, lgbtqOnly: true },
+  { label: "treats LGBTQ+ content as sexual", pattern: /\bsexual\b(?! orientation)/i, lgbtqOnly: true },
+];
+
+type Finding = { key: string; title: string; author: string; where: string; label: string; excerpt: string };
+
+function excerpt(text: string, match: RegExpMatchArray): string {
+  const start = Math.max(0, (match.index ?? 0) - 50);
+  return `${start > 0 ? "…" : ""}${text.slice(start, (match.index ?? 0) + match[0].length + 50).trim()}…`;
+}
+
+export function check(key: string, title: string, author: string, analysis: Analysis): Finding[] {
+  const lgbtq = analysis.categories.find((item) => item.name === "LGBTQ+ Themes");
+  const sexualStatus = analysis.categories.find((item) => item.name === "Sexual Content")?.status;
+  const texts: { where: string; text: string; isLgbtq: boolean }[] = [
+    { where: "summary", text: analysis.summary, isLgbtq: false },
+    ...analysis.categories.map((item) => ({ where: item.name, text: item.context, isLgbtq: item.name === "LGBTQ+ Themes" })),
+    ...analysis.conversationStarters.map((text, index) => ({ where: `conversation starter ${index + 1}`, text, isLgbtq: false })),
+  ];
+  const findings: Finding[] = [];
+  for (const { where, text, isLgbtq } of texts) {
+    for (const rule of RULES) {
+      if (rule.lgbtqOnly && !isLgbtq) continue;
+      // "sexual" is fine in the LGBTQ+ note when the book really has sexual content.
+      if (rule.label === "treats LGBTQ+ content as sexual" && sexualStatus && sexualStatus !== "None" && sexualStatus !== "Mild") continue;
+      const match = text.match(rule.pattern);
+      if (match) findings.push({ key, title, author, where, label: rule.label, excerpt: excerpt(text, match) });
+    }
+  }
+  // Rated as if being LGBTQ+ were intense content when it only appears briefly.
+  if (lgbtq && lgbtq.intensity === "Intense" && (lgbtq.presence === "Brief" || lgbtq.presence === "Occasional")) {
+    findings.push({ key, title, author, where: "LGBTQ+ Themes", label: "intensity 'Intense' for a brief presence", excerpt: lgbtq.context });
+  }
+  return findings;
+}
+
+async function main() {
+  const redo = process.argv.includes("--redo");
+  const rows = await listAnalyses();
+  const findings = rows.flatMap((row) => check(row.book_key, row.title, row.author || "", row.analysis));
+  const books = [...new Set(findings.map((item) => item.key))];
+  console.log(`Checked ${rows.length} saved analyses. ${books.length} need a second look (${findings.length} findings).\n`);
+  for (const key of books) {
+    const items = findings.filter((item) => item.key === key);
+    console.log(`${items[0].title}${items[0].author ? ` (${items[0].author})` : ""}`);
+    for (const item of items) console.log(`   ${item.where} · ${item.label}: ${item.excerpt}`);
+  }
+  if (redo && books.length) {
+    await deleteAnalyses(books);
+    console.log(`\nRemoved ${books.length} analyses. Run "Build book library" to redo the ones in the book list (about half a cent to a cent each); the others are redone the next time someone scans them.`);
+  } else if (books.length) {
+    console.log(`\nNothing was changed. Run again with --redo to have these analyzed again under the new wording rules.`);
+  }
+}
+
+// Run only when started as a script (so the checks can be imported for testing).
+if (process.argv[1]?.includes("audit-wording")) main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});

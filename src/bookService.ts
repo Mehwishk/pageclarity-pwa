@@ -132,13 +132,13 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   return data as T;
 }
 
-export function analyzeBook(book: Book): Promise<Analysis> {
+export function analyzeBook(book: Book, humanToken?: string | null): Promise<Analysis> {
   const { coverUrl: _cover, categories: _categories, ...details } = book;
-  return postJson<Analysis>("/api/analyze", details);
+  return postJson<Analysis>("/api/analyze", { ...details, humanToken: humanToken || undefined });
 }
 
-export function identifyCover(jpegBase64: string): Promise<{ found: boolean; title: string; author: string }> {
-  return postJson("/api/identify-cover", { image: jpegBase64 });
+export function identifyCover(jpegBase64: string, humanToken?: string | null): Promise<{ found: boolean; title: string; author: string }> {
+  return postJson("/api/identify-cover", { image: jpegBase64, humanToken: humanToken || undefined });
 }
 
 export type ReportReason = "too_high" | "too_low" | "wrong_details" | "missing";

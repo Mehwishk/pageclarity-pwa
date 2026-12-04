@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser";
 import { BarcodeFormat, DecodeHintType } from "@zxing/library";
-import { HumanCheck, TURNSTILE_SITE_KEY } from "./turnstile";
+import { getHumanToken, prepareHumanToken } from "./turnstile";
 import { analyzeBook, cleanIsbn, identifyCover, isIsbn, lookupBook, type Analysis, type Book, reportAnalysis, type ReportReason, getSubjectTags, findTagMismatches, type TagMismatch } from "./bookService";
 import logoMark from "./assets/pageclarity-logo-mark.svg";
 
@@ -332,12 +332,7 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
   const [feedbackNote, setFeedbackNote] = useState("");
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSending, setFeedbackSending] = useState(false);
-  const [humanToken, setHumanToken] = useState<string | null>(null);
-  const [waitingForCheck, setWaitingForCheck] = useState(false);
-  useEffect(() => {
-    if (waitingForCheck && humanToken) void sendFeedback();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [waitingForCheck, humanToken]);
+
   // One report per book and category from this device; more would just be noise.
   const reportedKey = (category: string) => `pageclarity-reported:${book?.title}|${book?.authors[0] || ""}|${category}`;
   const alreadyReported = (category: string) => { try { return window.localStorage.getItem(reportedKey(category)) !== null; } catch { return false; } };
@@ -346,14 +341,10 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
     // The built-in demo book has nothing to report against; just confirm.
     if (book && feedbackFlag) {
       if (alreadyReported(feedbackFlag)) { setFeedbackError("You’ve already reported this part of this book. Thank you, it’s with our team."); return; }
-      // The check usually finishes on its own in a second or two; send as soon as it does.
-      if (TURNSTILE_SITE_KEY && !humanToken) { setWaitingForCheck(true); return; }
-      setWaitingForCheck(false);
       setFeedbackSending(true);
       try {
-        await reportAnalysis(book, feedbackFlag, feedbackType, feedbackNote, humanToken);
+        await reportAnalysis(book, feedbackFlag, feedbackType, feedbackNote, await getHumanToken());
         try { window.localStorage.setItem(reportedKey(feedbackFlag), new Date().toISOString()); } catch { /* private mode */ }
-        setHumanToken(null); // each check is good for one report; the next report gets a fresh one
       } catch (error) {
         setFeedbackError(error instanceof Error ? error.message : "We couldn’t send your report.");
         setFeedbackSending(false);
@@ -537,9 +528,8 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
               {([["too_high", "Rated too high"], ["too_low", "Rated too low"], ["wrong_details", "Description is wrong"], ["missing", "Something is missing"]] as [ReportReason, string][]).map(([value, label]) => <button className={feedbackType === value ? "selected" : ""} onClick={() => setFeedbackType(value)} key={value}><span>{feedbackType === value && <Icon name="check" size={13} />}</span>{label}</button>)}
             </div>
             <label className="feedback-note"><span>Additional detail <small>Optional</small></span><textarea placeholder="What did you notice? Please don’t include names or personal details." maxLength={500} value={feedbackNote} onChange={(event) => setFeedbackNote(event.target.value)} /></label>
-            <HumanCheck onToken={setHumanToken} />
             {feedbackError && <p className="feedback-error" role="alert">{feedbackError}</p>}
-            <PrimaryButton onClick={sendFeedback}>{feedbackSending ? "Sending…" : waitingForCheck ? "One moment…" : "Submit for Review"}</PrimaryButton>
+            <PrimaryButton onClick={sendFeedback}>{feedbackSending ? "Sending…" : "Submit for Review"}</PrimaryButton>
           </> : <div className="feedback-thanks" aria-live="polite"><div className="success-mark"><Icon name="check" size={26} /></div><h2>Thanks for the context.</h2><p>Your report has been saved for review. If other parents notice the same thing, we’ll re-check this book.</p><PrimaryButton onClick={() => { setFeedbackFlag(null); setFeedbackSent(false); }}>Done</PrimaryButton></div>}
         </section>
       </div>}
@@ -1008,6 +998,9 @@ function BookstoreMode({ onBack, onResults, onCompare, onFound }: { onBack: () =
     onFound(query);
   };
 
+  // Cover reading needs a human-check token; start one now so the shutter doesn't wait.
+  useEffect(() => { prepareHumanToken(); }, []);
+
   useEffect(() => {
     let controls: IScannerControls | undefined;
     let stream: MediaStream | undefined;
@@ -1105,7 +1098,7 @@ function BookstoreMode({ onBack, onResults, onCompare, onFound }: { onBack: () =
     setBusy(true);
     setMessage("Reading the cover...");
     try {
-      const cover = await identifyCover(image);
+      const cover = await identifyCover(image, await getHumanToken());
       if (cover.found && cover.title) finish(`${cover.title} ${cover.author}`.trim());
       else setMessage("We couldn’t read a title. Fill the frame with the cover and try again.");
     } catch (error) {
@@ -1208,6 +1201,8 @@ export default function App() {
     const isCurrent = () => jobRef.current?.id === id;
     setLoadingStep(0);
     const promise = (async (): Promise<AnalysisOutcome> => {
+      // The human check runs alongside the book lookup, so it adds little or no waiting.
+      const humanToken = getHumanToken();
       let found: Book | null;
       try {
         found = await lookupBook(query);
@@ -1217,7 +1212,7 @@ export default function App() {
       if (!found) return { kind: "lookupFailed", message: `No book matched “${query}”. Check the spelling or try the ISBN.` };
       if (isCurrent()) setLoadingStep(1);
       try {
-        return { kind: "done", book: found, analysis: await analyzeBook(found), error: null };
+        return { kind: "done", book: found, analysis: await analyzeBook(found, await humanToken), error: null };
       } catch (error) {
         return { kind: "done", book: found, analysis: null, error: error instanceof Error ? error.message : "The analysis service isn’t reachable right now." };
       }

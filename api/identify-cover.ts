@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { MODEL, client } from "./_lib/claude.js";
+import { verifyHuman } from "./_lib/turnstile.js";
 
 // Reading a printed title off a cover is a simple task, so a fast model tries first.
 // If it can't read the cover, the main model gets one try (handles stylized lettering).
@@ -42,13 +43,19 @@ async function readCover(image: string, model: string): Promise<Cover | null> {
 // Returns { found, title, author } read from a photo of a book cover.
 export async function POST(request: Request): Promise<Response> {
   let image = "";
+  let humanToken: string | undefined;
   try {
-    image = (await request.json())?.image ?? "";
+    const body = await request.json();
+    image = body?.image ?? "";
+    humanToken = typeof body?.humanToken === "string" ? body.humanToken : undefined;
   } catch {
     // handled below
   }
   if (typeof image !== "string" || !image || image.length > MAX_IMAGE_BASE64) {
     return Response.json({ error: "Send a JPEG photo of the cover." }, { status: 400 });
+  }
+  if (!(await verifyHuman(humanToken))) {
+    return Response.json({ error: "We couldn’t confirm this request came from the app. Please try again." }, { status: 403 });
   }
 
   try {

@@ -5251,9 +5251,18 @@ body,
   font-style: italic;
 }
 
-/* ===== Report sheet: Turnstile human check ===== */
-.human-check:not(:empty) {
+
+/* ===== Human check (Cloudflare Turnstile): only visible when it needs a click ===== */
+.human-check-host {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 1000;
   display: flex;
-  justify-content: center;
-  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+.human-check-host:empty {
+  display: none;
 }

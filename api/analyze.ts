@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { bookKey, getCachedAnalysis, saveAnalyses } from "./_lib/cache.js";
+import { bookKey, countLiveAnalyses, getCachedAnalysis, saveAnalyses } from "./_lib/cache.js";
+import { verifyHuman } from "./_lib/turnstile.js";
 import { getBookContext } from "./_lib/context.js";
 import { AnalysisSchema, BookInputSchema, MODEL, SYSTEM_PROMPT, analysisUserMessage, client, normalizeAnalysis } from "./_lib/claude.js";
 
@@ -8,6 +9,10 @@ import { AnalysisSchema, BookInputSchema, MODEL, SYSTEM_PROMPT, analysisUserMess
 // Returns the content analysis JSON for the six PageClarity categories.
 // Saved results are reused for every edition of the same book; Claude is only
 // called the first time a book is seen.
+// A ceiling on new (paid) analyses per day, whatever happens: a safety net if the
+// human check is ever bypassed. Saved books are always served. Override with DAILY_NEW_BOOK_LIMIT.
+const DAILY_NEW_BOOK_LIMIT = Number(process.env.DAILY_NEW_BOOK_LIMIT) || 300;
+
 export async function POST(request: Request): Promise<Response> {
   let body: unknown;
   try {
@@ -22,6 +27,16 @@ export async function POST(request: Request): Promise<Response> {
   const key = bookKey(book.title, book.authors);
   const cached = await getCachedAnalysis(key);
   if (cached) return Response.json(cached, { headers: { "X-PageClarity-Cache": "hit" } });
+
+  // Only new books cost money, so only they need the human check and the daily ceiling.
+  const humanToken = (body as { humanToken?: unknown }).humanToken;
+  if (!(await verifyHuman(typeof humanToken === "string" ? humanToken : undefined))) {
+    return Response.json({ error: "We couldn’t confirm this request came from the app. Please try again." }, { status: 403 });
+  }
+  if ((await countLiveAnalyses(24)) >= DAILY_NEW_BOOK_LIMIT) {
+    console.error(`daily new-book limit (${DAILY_NEW_BOOK_LIMIT}) reached`);
+    return Response.json({ error: "We’ve reached today’s limit for analyzing new books. Books already in our library still work. Please try this one again tomorrow." }, { status: 429 });
+  }
 
   try {
     // Free background (library subjects, Wikipedia) for books seen for the first time.
