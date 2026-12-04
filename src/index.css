@@ -5044,3 +5044,134 @@ body,
 .age-fit-fits { background: #2a9d8f59; color: #bff0e8; }
 .age-fit-older { background: #f5b94040; color: #ffe2a3; }
 .age-fit-younger { background: #2ab5cc40; color: #c4f1f9; }
+
+/* ===== Results: fit score (replaces the bare "40 PROFILE MATCH") ===== */
+.fit-strip {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.fit-strip .fit-explainer {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--mid);
+}
+.fit-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.fit-number {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.fit-number small {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+.fit-number span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mid);
+}
+.fit-number b {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--fit-color, var(--teal));
+}
+.fit-verdict {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fit-verdict strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+.fit-meter {
+  height: 8px;
+  border-radius: 8px;
+  background: #ffffffb3;
+  overflow: hidden;
+}
+.fit-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+  background: var(--fit-color, var(--teal));
+}
+.fit-good { --fit-color: var(--teal); }
+.fit-mid { --fit-color: #c98a12; }
+.fit-low { --fit-color: #c2410c; }
+
+/* ===== Results: low-confidence warning ===== */
+.confidence-warning {
+  margin: 12px 16px 0;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fdf3dc;
+  border: 1px solid #f5b94066;
+  color: #8a5a00;
+}
+.confidence-warning strong {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+}
+.confidence-warning p {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #5b4a24;
+}
+
+/* ===== Flag sensitivity: four levels on their own row under the category ===== */
+.sensitivity-control {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.sensitivity-radio.flag-levels {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.sensitivity-radio.flag-levels button {
+  justify-content: center;
+  padding: 7px 4px;
+}
+.flag-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--mid);
+}
+.flag-legend b {
+  color: var(--ink);
+  margin-right: 4px;
+}
+
+/* ===== Results: report sheet error ===== */
+.feedback-error {
+  font-size: 12px;
+  color: #b42318;
+}
+.sensitivity-control .toggle-label {
+  justify-content: flex-start;
+  align-self: stretch;
+}
+.confidence-warning svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}

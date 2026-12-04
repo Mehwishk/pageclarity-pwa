@@ -138,3 +138,10 @@ export function analyzeBook(book: Book): Promise<Analysis> {
 export function identifyCover(jpegBase64: string): Promise<{ found: boolean; title: string; author: string }> {
   return postJson("/api/identify-cover", { image: jpegBase64 });
 }
+
+export type ReportReason = "too_high" | "too_low" | "wrong_details" | "missing";
+
+/** Sends a parent's report that a result looks wrong. It never changes the result by itself. */
+export function reportAnalysis(book: Book, category: string, reason: ReportReason, note: string): Promise<{ ok: boolean }> {
+  return postJson("/api/report", { title: book.title, authors: book.authors, category, reason, note: note.trim() || undefined });
+}

@@ -116,3 +116,23 @@ export async function saveAnalyses(rows: CacheRow[]): Promise<void> {
 }
 
 export const cacheEnabled = () => db() !== null;
+
+// ----- Parent reports (table book_reports) -----
+
+export const REPORT_REASONS = ["too_high", "too_low", "wrong_details", "missing"] as const;
+export type ReportRow = { book_key: string; title: string; author: string; category: string; reason: (typeof REPORT_REASONS)[number]; note?: string };
+
+export async function saveReport(row: ReportRow): Promise<void> {
+  const client = db();
+  if (!client) throw new Error("Reports need Supabase to be configured.");
+  const { error } = await client.from("book_reports").insert(row);
+  if (error) throw new Error(`report save failed: ${error.message}`);
+}
+
+export async function listReports(): Promise<(ReportRow & { created_at: string })[]> {
+  const client = db();
+  if (!client) throw new Error("SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing.");
+  const { data, error } = await client.from("book_reports").select("book_key,title,author,category,reason,note,created_at").order("created_at", { ascending: false }).limit(5000);
+  if (error) throw new Error(`report read failed: ${error.message}`);
+  return data as (ReportRow & { created_at: string })[];
+}

@@ -61,7 +61,13 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
   Caching turns itself off when the Supabase env vars are missing. Never store child or parent data there.
 - **Pre-built library:** `npm run library -- submit|status|collect|run` sends `scripts/popular-books.txt` to the Batch API
   (half price) and saves results; already-saved books are skipped. Also runnable from GitHub Actions ("Build book library").
-- Profile score on results is computed from the analysis (status weights, doubled for emphasized categories).
+- **Flag levels** per category (profiles, guest setup): `any` (Mild+), `notable` (Present+), `strong` (Moderate+), `off`.
+  Conservative/Moderate presets fill these in (`valuesPresets` in App.tsx). Older saved numbers are converted by `toFlagLevel`.
+  A category is a "PROFILE HIGHLIGHT" only when the book's status reaches the child's level.
+- **Fit score** ("Fit for Maya: 40/100"): starts at 100, minus Mild 4 / Present 6 / Moderate 10 / Strong 16 per category,
+  doubled for highlighted categories, clamped 30–99. These weights are a product choice, not a validated scale.
+- **Parent reports:** the report sheet POSTs to `/api/report` -> Supabase table `book_reports` (no names, emails or IPs).
+  Reports never change a result; `npm run reports [-- minimum]` lists them grouped by book, category and reason.
 - Env vars (see `.env.example`): `ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (all server only), optional `VITE_GOOGLE_BOOKS_KEY`, optional `VITE_API_BASE`.
 - The camera needs HTTPS and a real browser; it does not work inside the claude.ai preview link.
 

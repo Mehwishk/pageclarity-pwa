@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser";
 import { BarcodeFormat, DecodeHintType } from "@zxing/library";
-import { analyzeBook, cleanIsbn, identifyCover, isIsbn, lookupBook, type Analysis, type Book } from "./bookService";
+import { analyzeBook, cleanIsbn, identifyCover, isIsbn, lookupBook, type Analysis, type Book, reportAnalysis, type ReportReason } from "./bookService";
 import logoMark from "./assets/pageclarity-logo-mark.svg";
 
 type Screen = "home" | "guestSetup" | "loading" | "results" | "history" | "settings" | "profile" | "accessibility" | "privacy" | "privacyPolicy" | "sources" | "contact" | "login" | "signup" | "bookstore" | "compare";
@@ -194,15 +194,9 @@ function Home({ onSearch, onProfile, onBookstore, onLogin, onSignup }: { onSearc
 function GuestSetup({ onBack, onContinue }: { onBack: () => void; onContinue: () => void }) {
   const ages = ["0–2", "3–4", "5–6", "7–8", "9–10", "11–12", "13–14", "15–16", "17–18"];
   const [age, setAge] = useState("9–10");
-  const [sensitivities, setSensitivities] = useState<Record<string, number>>(() => Object.fromEntries(categories.map((item) => [item.name, 1])));
+  const [sensitivities, setSensitivities] = useState<FlagSettings>(() => Object.fromEntries(categories.map((item) => [item.name, "strong" as FlagLevel])));
   const continueAsGuest = () => {
-    const highlightedCategories = categories.filter((item) => {
-      const level = sensitivities[item.name];
-      if (level === 0) return item.status !== "None";
-      if (level === 1) return ["Moderate", "Strong"].includes(item.status);
-      return false;
-    }).map((item) => item.name);
-    window.sessionStorage.setItem("pageclarity-guest-context", JSON.stringify({ age: `${age} years`, categories: highlightedCategories, sensitivities }));
+    window.sessionStorage.setItem("pageclarity-guest-context", JSON.stringify({ age: `${age} years`, sensitivities }));
     onContinue();
   };
   return (
@@ -218,6 +212,7 @@ function GuestSetup({ onBack, onContinue }: { onBack: () => void; onContinue: ()
         <section className="guest-question">
           <div className="question-number">02</div>
           <div className="question-heading"><h2>Content spectrum</h2><span>Choose what you want highlighted</span></div>
+          <FlagLegend />
           <div className="guest-spectrum-radios">
             {categories.map((item) => <SensitivityControl key={item.name} label={item.name} icon={item.icon} level={sensitivities[item.name]} onChange={(level) => setSensitivities((current) => ({ ...current, [item.name]: level }))} />)}
           </div>
@@ -267,15 +262,34 @@ const statusTone: Record<string, string> = { None: "clear", Mild: "mild", Presen
 const statusWeight: Record<string, number> = { None: 0, Mild: 4, Present: 6, Moderate: 10, Strong: 16 };
 const confidenceLabel = { high: "High", medium: "Medium", low: "Low" } as const;
 
-// Per-category flag settings: 0 = flag anything present, 1 = flag moderate or strong, 2 = never flag.
+// Per-category flag settings. The analysis rates each category None < Mild < Present < Moderate < Strong.
+//   any     = flag anything (Mild or more)
+//   notable = flag Present or more
+//   strong  = flag Moderate or Strong
+//   off     = never flag
 // Profiles store the LGBTQ+ category under the key "Homosexuality".
+type FlagLevel = "any" | "notable" | "strong" | "off";
+type FlagSettings = Record<string, FlagLevel>;
+const flagOptions: { value: FlagLevel; label: string }[] = [
+  { value: "any", label: "Any" },
+  { value: "notable", label: "Notable" },
+  { value: "strong", label: "Strong" },
+  { value: "off", label: "Don’t flag" },
+];
+// Older saved settings used numbers: 0 = any, 1 = moderate or strong, 2 = never.
+const toFlagLevel = (value: unknown): FlagLevel =>
+  value === 0 ? "any" : value === 1 ? "strong" : value === 2 ? "off"
+  : flagOptions.some((option) => option.value === value) ? value as FlagLevel : "strong";
+const toFlagSettings = (settings?: Record<string, unknown> | null): FlagSettings =>
+  Object.fromEntries(Object.entries(settings || {}).map(([key, value]) => [key, toFlagLevel(value)]));
 const settingKey = (category: string) => category === "LGBTQ+ Themes" ? "Homosexuality" : category;
-const valuesPresets: Record<string, Record<string, number>> = {
-  Moderate: { "Violence": 1, "Sexual Content": 1, "Language": 1, "Substance Use": 1, "Homosexuality": 1, "Mature Themes": 1 },
-  Conservative: { "Violence": 1, "Sexual Content": 0, "Language": 0, "Substance Use": 0, "Homosexuality": 0, "Mature Themes": 0 },
+const valuesPresets: Record<string, FlagSettings> = {
+  Moderate: { "Violence": "strong", "Sexual Content": "strong", "Language": "strong", "Substance Use": "strong", "Homosexuality": "strong", "Mature Themes": "strong" },
+  Conservative: { "Violence": "strong", "Sexual Content": "any", "Language": "any", "Substance Use": "any", "Homosexuality": "any", "Mature Themes": "any" },
 };
-const crossesSetting = (status: string, level = 1) =>
-  level === 0 ? status !== "None" : level === 1 ? status === "Moderate" || status === "Strong" : false;
+const statusRank: Record<string, number> = { None: 0, Mild: 1, Present: 2, Moderate: 3, Strong: 4 };
+const flagMinimum: Record<FlagLevel, number> = { any: 1, notable: 2, strong: 3, off: 99 };
+const crossesSetting = (status: string, level: FlagLevel = "strong") => (statusRank[status] ?? 0) >= flagMinimum[level];
 // "9–10 years" -> [9, 10]; "12+" -> [12, 99]; "8" -> [8, 8]
 const ageSpan = (text?: string): [number, number] | null => {
   const numbers = (text?.match(/\d+/g) || []).map(Number);
@@ -305,7 +319,27 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
   const displayAuthor = book ? book.authors.join(", ") || "Unknown author" : "E. B. White";
   const [selectedFlag, setSelectedFlag] = useState<(typeof categories)[number] | null>(null);
   const [feedbackFlag, setFeedbackFlag] = useState<string | null>(null);
-  const [feedbackType, setFeedbackType] = useState("Inaccurate severity");
+  const [feedbackType, setFeedbackType] = useState<ReportReason>("too_high");
+  const [feedbackNote, setFeedbackNote] = useState("");
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [feedbackSending, setFeedbackSending] = useState(false);
+  const sendFeedback = async () => {
+    setFeedbackError(null);
+    // The built-in demo book has nothing to report against; just confirm.
+    if (book && feedbackFlag) {
+      setFeedbackSending(true);
+      try {
+        await reportAnalysis(book, feedbackFlag, feedbackType, feedbackNote);
+      } catch (error) {
+        setFeedbackError(error instanceof Error ? error.message : "We couldn’t send your report.");
+        setFeedbackSending(false);
+        return;
+      }
+      setFeedbackSending(false);
+    }
+    setFeedbackNote("");
+    setFeedbackSent(true);
+  };
   const [feedbackSent, setFeedbackSent] = useState(false);
   const activeFamilyProfile = (() => {
     try {
@@ -319,28 +353,29 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
     }
   })();
   activeFamilyProfile.values = normalizeValuesProfile(activeFamilyProfile.values);
-  const guestContext: { age: string; sensitivities?: Record<string, number> } | null = (() => {
+  const guestContext: { age: string; sensitivities?: Record<string, unknown> } | null = (() => {
     if (activeFamilyProfile.name !== "Guest") return null;
     try { return JSON.parse(window.sessionStorage.getItem("pageclarity-guest-context") || "null"); } catch { return null; }
   })();
   // A category is highlighted only when this book's content reaches the level the settings flag.
-  const highlightsFor = (settings: Record<string, number>) =>
+  const highlightsFor = (settings: FlagSettings) =>
     resultCategories.filter((item) => crossesSetting(item.status, settings[settingKey(item.name)])).map((item) => item.name);
   const lensCatalog = [
     { name: "Moderate", short: "Balanced preset", score: 82, verdict: "Light guidance", emphasis: highlightsFor(valuesPresets.Moderate) },
     { name: "Conservative", short: "Values template", score: 70, verdict: "Review first", emphasis: highlightsFor(valuesPresets.Conservative) },
   ].map(withRealScore);
-  const guestSettings = Object.fromEntries(Object.entries(guestContext?.sensitivities || {}).map(([category, level]) => [settingKey(category), level]));
+  const guestSettings = Object.fromEntries(Object.entries(toFlagSettings(guestContext?.sensitivities)).map(([category, level]) => [settingKey(category), level]));
   // Saved settings win; presets fill in anything missing (older profiles, guests who skipped setup).
   const activeSettings = activeFamilyProfile.name === "Guest"
     ? { ...valuesPresets.Moderate, ...guestSettings }
-    : { ...(valuesPresets[activeFamilyProfile.values] || valuesPresets.Moderate), ...(activeFamilyProfile.sensitivities || {}) };
+    : { ...(valuesPresets[activeFamilyProfile.values] || valuesPresets.Moderate), ...toFlagSettings(activeFamilyProfile.sensitivities) };
   const activeHighlights = highlightsFor(activeSettings);
   const savedLens = withRealScore(activeFamilyProfile.name === "Guest"
     ? { name: "Guest", short: "One-time choices", score: Math.max(64, 90 - activeHighlights.length * 3), verdict: "Guest guidance", emphasis: activeHighlights }
     : activeFamilyProfile.values === "Custom"
     ? { name: "Custom", short: "Family-defined", score: Math.max(64, 90 - activeHighlights.length * 3), verdict: activeHighlights.length > 3 ? "Review together" : "Light guidance", emphasis: activeHighlights }
     : { ...(lensCatalog.find((item) => item.name === activeFamilyProfile.values) || lensCatalog[0]), emphasis: activeHighlights });
+  const readerName = activeFamilyProfile.name === "Guest" ? "your reader" : activeFamilyProfile.name;
   const readerAge = guestContext?.age || (activeFamilyProfile.name === "Guest" ? undefined : activeFamilyProfile.age);
   const ageFit = (() => {
     const bookAges = ageSpan(analysis?.ageRange);
@@ -382,9 +417,16 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
           <div><strong>The content analysis didn’t load</strong><p>{analysisError || "The analysis service isn’t reachable right now."}</p></div>
           {onRetry && <button onClick={onRetry}>Try again</button>}
         </section> : <>
-        <section className="clarity-strip">
-          <div><span className="score">{profile.score}</span><small>PROFILE<br />MATCH</small></div>
-          <p>{profile.verdict} for {activeFamilyProfile.name}. The factual book analysis remains unchanged.</p>
+        {analysis && (analysis.confidence === "low" || !analysis.known) && <section className="confidence-warning" role="note">
+          <Icon name="search" size={20} />
+          <div><strong>Limited information</strong><p>We don’t know this book well, so this rating relies mostly on the publisher’s description. Skim it yourself before deciding.</p></div>
+        </section>}
+        <section className={`clarity-strip fit-strip fit-${profile.score >= 85 ? "good" : profile.score >= 70 ? "mid" : "low"}`}>
+          <p className="fit-explainer">How well this book matches {readerName}’s content preferences. Every book starts at 100. Points come off for content in the book, and twice as many for categories you flag.</p>
+          <div className="fit-row">
+            <div className="fit-number"><small>Fit for {readerName}</small><span><b>{profile.score}</b>/100</span></div>
+            <div className="fit-verdict"><strong>{profile.verdict}</strong><div className="fit-meter" aria-hidden="true"><i style={{ width: `${profile.score}%` }} /></div></div>
+          </div>
         </section>
         <section className="spectrum">
           <div className="spectrum-heading"><div><span className="eyebrow">CONTENT SPECTRUM</span><h2>What’s in the story</h2></div><span className="clear-count"><Icon name="check" size={14} /> {clearCount} all clear</span></div>
@@ -462,13 +504,14 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
           {!feedbackSent ? <>
             <span className="eyebrow">HELP IMPROVE PAGECLARITY</span>
             <h2>Report {feedbackFlag}</h2>
-            <p>What should we review? Your report is checked by our content team and never changes a result automatically.</p>
+            <p>What looks wrong? A single report never changes a result. When several parents report the same thing, we re-check the book.</p>
             <div className="feedback-options">
-              {["Inaccurate severity", "Missing context", "Incorrect category", "Wrong page reference"].map((item) => <button className={feedbackType === item ? "selected" : ""} onClick={() => setFeedbackType(item)} key={item}><span>{feedbackType === item && <Icon name="check" size={13} />}</span>{item}</button>)}
+              {([["too_high", "Rated too high"], ["too_low", "Rated too low"], ["wrong_details", "Description is wrong"], ["missing", "Something is missing"]] as [ReportReason, string][]).map(([value, label]) => <button className={feedbackType === value ? "selected" : ""} onClick={() => setFeedbackType(value)} key={value}><span>{feedbackType === value && <Icon name="check" size={13} />}</span>{label}</button>)}
             </div>
-            <label className="feedback-note"><span>Additional detail <small>Optional</small></span><textarea placeholder="Tell us what you noticed..." /></label>
-            <PrimaryButton onClick={() => setFeedbackSent(true)}>Submit for Review</PrimaryButton>
-          </> : <div className="feedback-thanks" aria-live="polite"><div className="success-mark"><Icon name="check" size={26} /></div><h2>Thanks for the context.</h2><p>Your report has been queued for review. We’ll use it to improve future analyses.</p><PrimaryButton onClick={() => { setFeedbackFlag(null); setFeedbackSent(false); }}>Done</PrimaryButton></div>}
+            <label className="feedback-note"><span>Additional detail <small>Optional</small></span><textarea placeholder="What did you notice? Please don’t include names or personal details." maxLength={500} value={feedbackNote} onChange={(event) => setFeedbackNote(event.target.value)} /></label>
+            {feedbackError && <p className="feedback-error" role="alert">{feedbackError}</p>}
+            <PrimaryButton onClick={sendFeedback}>{feedbackSending ? "Sending…" : "Submit for Review"}</PrimaryButton>
+          </> : <div className="feedback-thanks" aria-live="polite"><div className="success-mark"><Icon name="check" size={26} /></div><h2>Thanks for the context.</h2><p>Your report has been saved for review. If other parents notice the same thing, we’ll re-check this book.</p><PrimaryButton onClick={() => { setFeedbackFlag(null); setFeedbackSent(false); }}>Done</PrimaryButton></div>}
         </section>
       </div>}
     </main>
@@ -492,17 +535,16 @@ function History({ navigate }: { navigate: (screen: Screen) => void }) {
   );
 }
 
-function SensitivityControl({ label, icon, level, onChange, disabled = false }: { label: string; icon: IconName; level: number; onChange: (level: number) => void; disabled?: boolean }) {
-  const options = [
-    { label: "None", value: 2 },
-    { label: "Moderate", value: 1 },
-    { label: "Any", value: 0 },
-  ];
-  return <div className={`toggle-row sensitivity-control ${disabled ? "preset-locked" : ""}`}><span className="toggle-label"><span><Icon name={icon} size={18} /></span>{label}</span><div className="sensitivity-radio" role="radiogroup" aria-label={`${label} sensitivity`}>{options.map((option) => <button role="radio" aria-checked={level === option.value} disabled={disabled} className={level === option.value ? "selected" : ""} onClick={() => onChange(option.value)} key={option.label}><i />{option.label}</button>)}</div></div>;
+function FlagLegend() {
+  return <p className="flag-legend"><span><b>Any</b> even mild mentions</span><span><b>Notable</b> clearly part of the story</span><span><b>Strong</b> moderate or intense content</span></p>;
+}
+
+function SensitivityControl({ label, icon, level, onChange, disabled = false }: { label: string; icon: IconName; level: FlagLevel; onChange: (level: FlagLevel) => void; disabled?: boolean }) {
+  return <div className={`toggle-row sensitivity-control ${disabled ? "preset-locked" : ""}`}><span className="toggle-label"><span><Icon name={icon} size={18} /></span>{label}</span><div className="sensitivity-radio flag-levels" role="radiogroup" aria-label={`${label}: when to flag`}>{flagOptions.map((option) => <button role="radio" aria-checked={level === option.value} disabled={disabled} className={level === option.value ? "selected" : ""} onClick={() => onChange(option.value)} key={option.value}><i />{option.label}</button>)}</div></div>;
 }
 
 function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => void; editId: number | null }) {
-  type SavedProfile = { id: number; name: string; age: string; values: string; sensitivities: Record<string, number> };
+  type SavedProfile = { id: number; name: string; age: string; values: string; sensitivities: Record<string, unknown> };
   const sensitivityItems: { label: string; icon: IconName }[] = [
     { label: "Violence", icon: "flame" },
     { label: "Sexual Content", icon: "heart" },
@@ -511,7 +553,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
     { label: "Homosexuality", icon: "user" },
     { label: "Mature Themes", icon: "sparkle" },
   ];
-  const defaultSensitivities = Object.fromEntries(sensitivityItems.map((item) => [item.label, 1]));
+  const defaultSensitivities: FlagSettings = { ...valuesPresets.Moderate };
   const [savedProfiles, setSavedProfiles] = useState<SavedProfile[]>(() => {
     try {
       return JSON.parse(window.localStorage.getItem("pageclarity-profiles") || "[]");
@@ -525,7 +567,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
   const [name, setName] = useState(editing?.name ?? "");
   const [age, setAge] = useState(editing?.age ?? "0–2 years");
   const [profile, setProfile] = useState(editing ? normalizeValuesProfile(editing.values) : "Moderate");
-  const [sensitivities, setSensitivities] = useState<Record<string, number>>(() => ({ ...defaultSensitivities, ...(editing ? valuesPresets[normalizeValuesProfile(editing.values)] : {}), ...(editing?.sensitivities || {}) }));
+  const [sensitivities, setSensitivities] = useState<FlagSettings>(() => ({ ...defaultSensitivities, ...(editing ? valuesPresets[normalizeValuesProfile(editing.values)] : {}), ...toFlagSettings(editing?.sensitivities) }));
   const [savedProfile, setSavedProfile] = useState<SavedProfile | null>(null);
   const presets = valuesPresets;
 
@@ -570,6 +612,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
         </section>
         <section className="settings-card sensitivity">
           <div className="settings-title"><span><Icon name="settings" /></span><div><h2>Flag Sensitivity</h2><p>Choose the minimum level you want highlighted</p></div></div>
+          <FlagLegend />
           {profile !== "Custom" && <div className="preset-notice"><Icon name="check" size={16} /><p><strong>{profile} preset applied</strong>Select Custom to adjust individual categories.</p></div>}
           {sensitivityItems.map((item) => <SensitivityControl key={item.label} label={item.label} icon={item.icon} level={sensitivities[item.label]} disabled={profile !== "Custom"} onChange={(level) => setSensitivities((current) => ({ ...current, [item.label]: level }))} />)}
         </section>

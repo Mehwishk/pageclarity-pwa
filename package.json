@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "build:preview": "vite build --mode preview",
     "library": "tsx --env-file-if-exists=.env.local scripts/library.ts",
+    "reports": "tsx --env-file-if-exists=.env.local scripts/reports.ts",
     "typecheck": "tsc --noEmit && tsc -p api && tsc -p scripts"
   },
   "dependencies": {
