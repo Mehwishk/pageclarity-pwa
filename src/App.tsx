@@ -501,7 +501,7 @@ function SensitivityControl({ label, icon, level, onChange, disabled = false }: 
   return <div className={`toggle-row sensitivity-control ${disabled ? "preset-locked" : ""}`}><span className="toggle-label"><span><Icon name={icon} size={18} /></span>{label}</span><div className="sensitivity-radio" role="radiogroup" aria-label={`${label} sensitivity`}>{options.map((option) => <button role="radio" aria-checked={level === option.value} disabled={disabled} className={level === option.value ? "selected" : ""} onClick={() => onChange(option.value)} key={option.label}><i />{option.label}</button>)}</div></div>;
 }
 
-function ProfileEditor({ navigate, isNew }: { navigate: (screen: Screen) => void; isNew: boolean }) {
+function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => void; editId: number | null }) {
   type SavedProfile = { id: number; name: string; age: string; values: string; sensitivities: Record<string, number> };
   const sensitivityItems: { label: string; icon: IconName }[] = [
     { label: "Violence", icon: "flame" },
@@ -512,10 +512,6 @@ function ProfileEditor({ navigate, isNew }: { navigate: (screen: Screen) => void
     { label: "Mature Themes", icon: "sparkle" },
   ];
   const defaultSensitivities = Object.fromEntries(sensitivityItems.map((item) => [item.label, 1]));
-  const [name, setName] = useState(isNew ? "" : "Jamie");
-  const [age, setAge] = useState(isNew ? "0–2 years" : "9–10 years");
-  const [profile, setProfile] = useState("Moderate");
-  const [sensitivities, setSensitivities] = useState<Record<string, number>>(defaultSensitivities);
   const [savedProfiles, setSavedProfiles] = useState<SavedProfile[]>(() => {
     try {
       return JSON.parse(window.localStorage.getItem("pageclarity-profiles") || "[]");
@@ -523,6 +519,13 @@ function ProfileEditor({ navigate, isNew }: { navigate: (screen: Screen) => void
       return [];
     }
   });
+  // The profile being edited; null when creating a new one (or the edited one no longer exists).
+  const [editing, setEditing] = useState<SavedProfile | null>(() => savedProfiles.find((item) => item.id === editId) || null);
+  const isNew = !editing;
+  const [name, setName] = useState(editing?.name ?? "");
+  const [age, setAge] = useState(editing?.age ?? "0–2 years");
+  const [profile, setProfile] = useState(editing ? normalizeValuesProfile(editing.values) : "Moderate");
+  const [sensitivities, setSensitivities] = useState<Record<string, number>>(() => ({ ...defaultSensitivities, ...(editing ? valuesPresets[normalizeValuesProfile(editing.values)] : {}), ...(editing?.sensitivities || {}) }));
   const [savedProfile, setSavedProfile] = useState<SavedProfile | null>(null);
   const presets = valuesPresets;
 
@@ -532,15 +535,17 @@ function ProfileEditor({ navigate, isNew }: { navigate: (screen: Screen) => void
   };
 
   const saveProfile = () => {
-    const next = { id: Date.now(), name: name.trim() || "New child", age, values: profile, sensitivities };
-    const updated = [...savedProfiles, next];
+    const next = { id: editing?.id ?? Date.now(), name: name.trim() || "New child", age, values: profile, sensitivities };
+    const updated = editing ? savedProfiles.map((item) => item.id === editing.id ? next : item) : [...savedProfiles, next];
     setSavedProfiles(updated);
     window.localStorage.setItem("pageclarity-profiles", JSON.stringify(updated));
     if (savedProfiles.length === 0) window.localStorage.setItem("pageclarity-active-profile", String(next.id));
+    if (editing) setEditing(next);
     setSavedProfile(next);
   };
 
   const createAnother = () => {
+    setEditing(null);
     setName("");
     setAge("0–2 years");
     setProfile("Moderate");
@@ -551,7 +556,7 @@ function ProfileEditor({ navigate, isNew }: { navigate: (screen: Screen) => void
   return (
     <main className="screen settings-screen">
       <Header title={isNew ? "New Child Profile" : "Edit Child Profile"} onBack={() => navigate("settings")} />
-      <div className="page-heading compact profile-editor-heading"><span className="eyebrow">PERSONALIZE</span><h1>{isNew ? "Create a profile" : "Jamie’s Profile"}</h1><p>Tailor recommendations for your family.</p></div>
+      <div className="page-heading compact profile-editor-heading"><span className="eyebrow">PERSONALIZE</span><h1>{isNew ? "Create a profile" : `${editing.name}’s Profile`}</h1><p>Tailor recommendations for your family.</p></div>
       <div className="settings-scroll">
         {savedProfiles.length > 0 && <section className="saved-profile-strip">
           <div><span className="eyebrow">SAVED PROFILES</span><strong>{savedProfiles.length} {savedProfiles.length === 1 ? "child" : "children"}</strong></div>
@@ -584,7 +589,7 @@ function ProfileEditor({ navigate, isNew }: { navigate: (screen: Screen) => void
   );
 }
 
-function SettingsOverview({ navigate, addProfile, editProfile, onLogin, onSignup, onSignOut }: { navigate: (screen: Screen) => void; addProfile: () => void; editProfile: () => void; onLogin: () => void; onSignup: () => void; onSignOut: () => void }) {
+function SettingsOverview({ navigate, addProfile, editProfile, onLogin, onSignup, onSignOut }: { navigate: (screen: Screen) => void; addProfile: () => void; editProfile: (id: number) => void; onLogin: () => void; onSignup: () => void; onSignOut: () => void }) {
   type ProfileSummary = { id: number; name: string; age: string; values: string };
   const isAuthenticated = window.localStorage.getItem("pageclarity-authenticated") === "true";
   const account: { name: string; email: string } | null = (() => {
@@ -646,7 +651,7 @@ function SettingsOverview({ navigate, addProfile, editProfile, onLogin, onSignup
                 <span className={`child-avatar child-${index % 3}`}>{item.name.charAt(0).toUpperCase()}</span>
                 <span className="child-copy"><strong>{item.name}{activeId === item.id && <b>ACTIVE</b>}</strong><small>{item.age} · {item.values} lens</small><i><b>6</b> sensitivities configured</i></span>
               </button>
-              <div className="child-actions"><button onClick={editProfile} aria-label={`Edit ${item.name}`}><Icon name="settings" size={16} /></button><button onClick={() => setDeleteProfile(item)} aria-label={`Delete ${item.name}`}><Icon name="trash" size={16} /></button></div>
+              <div className="child-actions"><button onClick={() => editProfile(item.id)} aria-label={`Edit ${item.name}`}><Icon name="settings" size={16} /></button><button onClick={() => setDeleteProfile(item)} aria-label={`Delete ${item.name}`}><Icon name="trash" size={16} /></button></div>
             </div>)}
           </div>
           <button className="add-child-card" onClick={addProfile}><span>+</span><div><strong>{profiles.length ? "Create another child profile" : "Create a child profile"}</strong><small>{profiles.length ? "Personalize guidance for a different reader" : "Personalize guidance for your reader"}</small></div></button>
@@ -1027,7 +1032,7 @@ type AnalysisOutcome =
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>("home");
-  const [newProfile, setNewProfile] = useState(false);
+  const [editingProfileId, setEditingProfileId] = useState<number | null>(null);
   const [contactContext, setContactContext] = useState<"review" | "general">("general");
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
   const [book, setBook] = useState<Book | null>(null);
@@ -1139,8 +1144,8 @@ export default function App() {
         {screen === "loading" && <Loading step={loadingStep} error={lookupError} onBack={() => { setLookupError(null); setScreen(returnScreen); }} />}
         {screen === "results" && <Results book={book} analysis={analysis} analysisError={analysisError} onRetry={retryAnalysis} onBack={() => setScreen("home")} onScan={() => setScreen("bookstore")} onCompare={() => setScreen("compare")} onFlag={() => { setContactContext("review"); setScreen("contact"); }} />}
         {screen === "history" && <History navigate={setScreen} />}
-        {screen === "settings" && <SettingsOverview navigate={setScreen} addProfile={() => { setNewProfile(true); setScreen("profile"); }} editProfile={() => { setNewProfile(false); setScreen("profile"); }} onLogin={() => setScreen("login")} onSignup={() => setScreen("signup")} onSignOut={signOut} />}
-        {screen === "profile" && <ProfileEditor navigate={setScreen} isNew={newProfile} />}
+        {screen === "settings" && <SettingsOverview navigate={setScreen} addProfile={() => { setEditingProfileId(null); setScreen("profile"); }} editProfile={(id) => { setEditingProfileId(id); setScreen("profile"); }} onLogin={() => setScreen("login")} onSignup={() => setScreen("signup")} onSignOut={signOut} />}
+        {screen === "profile" && <ProfileEditor navigate={setScreen} editId={editingProfileId} />}
         {screen === "accessibility" && <AccessibilitySettings onBack={() => setScreen("settings")} />}
         {screen === "privacy" && <PrivacySettings onBack={() => setScreen("settings")} onManageProfiles={() => setScreen("settings")} onAccountDeleted={() => setScreen("home")} onContact={() => { setContactContext("general"); setScreen("contact"); }} onPolicy={() => setScreen("privacyPolicy")} />}
         {screen === "privacyPolicy" && <PrivacyPolicy onBack={() => setScreen("privacy")} />}
