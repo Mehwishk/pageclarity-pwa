@@ -6,7 +6,7 @@ What this app does, how it works, and how to continue building it
 
 **PageClarity** is a mobile-first PWA for parents who want to know what's in a book before their child reads it. Parents scan a book's ISBN barcode or cover photo, or type a title, and the app returns a breakdown of 6 content categories — Violence, Sexual Content, Language, Substance Use, LGBTQ+ Themes, Mature Themes — each rated by presence and intensity.
 
-Results are filtered through a **Profile Lens**: a parent sets up a child profile with age range and a values preset (Conservative / Moderate / Custom). The same book analysis is always the same facts — only which flags get *emphasized* changes per profile. A parent can also scan without an account in guest mode with a one-time setup.
+Results are filtered through a **Profile Lens**: a parent sets up a child profile with age range and a content preset (Detailed / Selective / Custom). The same book analysis is always the same facts — only which flags get *emphasized* changes per profile. A parent can also scan without an account in guest mode with a one-time setup.
 
 **Target users:** Religious / values-conscious parents, elementary/middle school age children. App must be COPPA-compliant (no child data collected).
 
@@ -62,7 +62,8 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
 - **Pre-built library:** `npm run library -- submit|status|collect|run` sends `scripts/popular-books.txt` to the Batch API
   (half price) and saves results; already-saved books are skipped. Also runnable from GitHub Actions ("Build book library").
 - **Flag levels** per category (profiles, guest setup): `any` (Mild+), `notable` (Present+), `strong` (Moderate+), `off`.
-  Conservative/Moderate presets fill these in (`valuesPresets` in App.tsx). Older saved numbers are converted by `toFlagLevel`.
+  Detailed/Selective presets fill these in (`valuesPresets` in App.tsx). Older saved numbers are converted by `toFlagLevel`;
+  old preset names (Conservative -> Detailed, Moderate -> Selective) by `normalizeValuesProfile`.
   A category is a "PROFILE HIGHLIGHT" only when the book's status reaches the child's level.
 - **Fit score** ("Fit for Maya: 40/100"): starts at 100, minus Mild 4 / Present 6 / Moderate 10 / Strong 16 per category,
   doubled for highlighted categories, clamped 30–99. These weights are a product choice, not a validated scale.
@@ -129,7 +130,7 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
 
 .settings-overview .guest-account-card .parent-card .child-summary .settings-menu
 
-**profile** Create / edit child profile: name, age range, values preset (Conservative / Moderate / Custom), per-category sensitivity toggles.
+**profile** Create / edit child profile: name, age range, content preset (Detailed / Selective / Custom), per-category sensitivity toggles.
 
 .settings-screen .settings-card .sensitivity-control .toggle-row
 

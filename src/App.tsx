@@ -6,7 +6,15 @@ import { analyzeBook, cleanIsbn, identifyCover, isIsbn, lookupBook, type Analysi
 import logoMark from "./assets/pageclarity-logo-mark.svg";
 
 type Screen = "home" | "guestSetup" | "loading" | "results" | "history" | "settings" | "profile" | "accessibility" | "privacy" | "privacyPolicy" | "sources" | "contact" | "login" | "signup" | "bookstore" | "compare";
-const normalizeValuesProfile = (value: string) => ["Conservative", "Moderate", "Custom"].includes(value) ? value : "Moderate";
+// Content presets. Older saved profiles used "Conservative" (now Detailed) and "Moderate" (now Selective).
+const presetNames = ["Detailed", "Selective", "Custom"] as const;
+const presetDescriptions: Record<string, string> = {
+  Detailed: "Highlights any mention in most categories.",
+  Selective: "Highlights only what stands out.",
+  Custom: "You choose for each category.",
+};
+const normalizeValuesProfile = (value: string) =>
+  value === "Conservative" ? "Detailed" : value === "Moderate" ? "Selective" : (presetNames as readonly string[]).includes(value) ? value : "Selective";
 type IconName =
   | "arrow"
   | "book"
@@ -285,8 +293,8 @@ const toFlagSettings = (settings?: Record<string, unknown> | null): FlagSettings
   Object.fromEntries(Object.entries(settings || {}).map(([key, value]) => [key, toFlagLevel(value)]));
 const settingKey = (category: string) => category === "LGBTQ+ Themes" ? "Homosexuality" : category;
 const valuesPresets: Record<string, FlagSettings> = {
-  Moderate: { "Violence": "strong", "Sexual Content": "strong", "Language": "strong", "Substance Use": "strong", "Homosexuality": "strong", "Mature Themes": "strong" },
-  Conservative: { "Violence": "strong", "Sexual Content": "any", "Language": "any", "Substance Use": "any", "Homosexuality": "any", "Mature Themes": "any" },
+  Selective: { "Violence": "strong", "Sexual Content": "strong", "Language": "strong", "Substance Use": "strong", "Homosexuality": "strong", "Mature Themes": "strong" },
+  Detailed: { "Violence": "strong", "Sexual Content": "any", "Language": "any", "Substance Use": "any", "Homosexuality": "any", "Mature Themes": "any" },
 };
 const statusRank: Record<string, number> = { None: 0, Mild: 1, Present: 2, Moderate: 3, Strong: 4 };
 const flagMinimum: Record<FlagLevel, number> = { any: 1, notable: 2, strong: 3, off: 99 };
@@ -358,13 +366,13 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
   const [feedbackSent, setFeedbackSent] = useState(false);
   const activeFamilyProfile = (() => {
     try {
-      if (window.localStorage.getItem("pageclarity-authenticated") !== "true") return { id: 0, name: "Guest", age: "General", values: "Moderate", sensitivities: {} };
+      if (window.localStorage.getItem("pageclarity-authenticated") !== "true") return { id: 0, name: "Guest", age: "General", values: "Selective", sensitivities: {} };
       const stored = JSON.parse(window.localStorage.getItem("pageclarity-profiles") || "[]");
       const activeId = Number(window.localStorage.getItem("pageclarity-active-profile"));
-      if (activeId === 0) return { id: 0, name: "Guest", age: "General", values: "Moderate", sensitivities: {} };
-      return stored.find((item: { id: number }) => item.id === activeId) || stored[0] || { id: 0, name: "Guest", age: "General", values: "Moderate", sensitivities: {} };
+      if (activeId === 0) return { id: 0, name: "Guest", age: "General", values: "Selective", sensitivities: {} };
+      return stored.find((item: { id: number }) => item.id === activeId) || stored[0] || { id: 0, name: "Guest", age: "General", values: "Selective", sensitivities: {} };
     } catch {
-      return { id: 0, name: "Guest", age: "General", values: "Moderate", sensitivities: {} };
+      return { id: 0, name: "Guest", age: "General", values: "Selective", sensitivities: {} };
     }
   })();
   activeFamilyProfile.values = normalizeValuesProfile(activeFamilyProfile.values);
@@ -376,14 +384,14 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
   const highlightsFor = (settings: FlagSettings) =>
     resultCategories.filter((item) => crossesSetting(item.status, settings[settingKey(item.name)])).map((item) => item.name);
   const lensCatalog = [
-    { name: "Moderate", short: "Balanced preset", score: 82, verdict: "Light guidance", emphasis: highlightsFor(valuesPresets.Moderate) },
-    { name: "Conservative", short: "Values template", score: 70, verdict: "Review first", emphasis: highlightsFor(valuesPresets.Conservative) },
+    { name: "Selective", short: "Highlights only what stands out", score: 82, verdict: "Light guidance", emphasis: highlightsFor(valuesPresets.Selective) },
+    { name: "Detailed", short: "Highlights any mention", score: 70, verdict: "Review first", emphasis: highlightsFor(valuesPresets.Detailed) },
   ].map(withRealScore);
   const guestSettings = Object.fromEntries(Object.entries(toFlagSettings(guestContext?.sensitivities)).map(([category, level]) => [settingKey(category), level]));
   // Saved settings win; presets fill in anything missing (older profiles, guests who skipped setup).
   const activeSettings = activeFamilyProfile.name === "Guest"
-    ? { ...valuesPresets.Moderate, ...guestSettings }
-    : { ...(valuesPresets[activeFamilyProfile.values] || valuesPresets.Moderate), ...toFlagSettings(activeFamilyProfile.sensitivities) };
+    ? { ...valuesPresets.Selective, ...guestSettings }
+    : { ...(valuesPresets[activeFamilyProfile.values] || valuesPresets.Selective), ...toFlagSettings(activeFamilyProfile.sensitivities) };
   const activeHighlights = highlightsFor(activeSettings);
   const savedLens = withRealScore(activeFamilyProfile.name === "Guest"
     ? { name: "Guest", short: "One-time choices", score: Math.max(64, 90 - activeHighlights.length * 3), verdict: "Guest guidance", emphasis: activeHighlights }
@@ -572,7 +580,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
     { label: "Homosexuality", icon: "user" }, // storage key; shown as "LGBTQ+ Themes"
     { label: "Mature Themes", icon: "sparkle" },
   ];
-  const defaultSensitivities: FlagSettings = { ...valuesPresets.Moderate };
+  const defaultSensitivities: FlagSettings = { ...valuesPresets.Selective };
   const [savedProfiles, setSavedProfiles] = useState<SavedProfile[]>(() => {
     try {
       return JSON.parse(window.localStorage.getItem("pageclarity-profiles") || "[]");
@@ -585,7 +593,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
   const isNew = !editing;
   const [name, setName] = useState(editing?.name ?? "");
   const [age, setAge] = useState(editing?.age ?? "0–2 years");
-  const [profile, setProfile] = useState(editing ? normalizeValuesProfile(editing.values) : "Moderate");
+  const [profile, setProfile] = useState(editing ? normalizeValuesProfile(editing.values) : "Selective");
   const [sensitivities, setSensitivities] = useState<FlagSettings>(() => ({ ...defaultSensitivities, ...(editing ? valuesPresets[normalizeValuesProfile(editing.values)] : {}), ...toFlagSettings(editing?.sensitivities) }));
   const [savedProfile, setSavedProfile] = useState<SavedProfile | null>(null);
   const presets = valuesPresets;
@@ -609,7 +617,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
     setEditing(null);
     setName("");
     setAge("0–2 years");
-    setProfile("Moderate");
+    setProfile("Selective");
     setSensitivities(presets.Moderate);
     setSavedProfile(null);
   };
@@ -627,7 +635,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
           <div className="settings-title"><span><Icon name="user" /></span><div><h2>Child Profile</h2><p>Basic details for better guidance</p></div></div>
           <label className="field"><span>Child’s name</span><input placeholder="Enter name" value={name} onChange={(event) => setName(event.target.value)} /></label>
           <label className="field"><span>Age range</span><select value={age} onChange={(event) => setAge(event.target.value)}><option>0–2 years</option><option>3–4 years</option><option>5–6 years</option><option>7–8 years</option><option>9–10 years</option><option>11–12 years</option><option>13–14 years</option><option>15–16 years</option><option>17–18 years</option></select></label>
-          <div className="field"><span>Values profile</span><div className="profile-pills three-options">{["Conservative", "Moderate", "Custom"].map((item) => <button className={profile === item ? "selected" : ""} onClick={() => selectValuesProfile(item)} key={item}>{item}</button>)}</div></div>
+          <div className="field"><span>Values profile</span><div className="profile-pills three-options">{presetNames.map((item) => <button className={profile === item ? "selected" : ""} onClick={() => selectValuesProfile(item)} key={item}>{item}</button>)}</div><small className="preset-description">{presetDescriptions[profile]}</small></div>
         </section>
         <section className="settings-card sensitivity">
           <div className="settings-title"><span><Icon name="settings" /></span><div><h2>Flag Sensitivity</h2><p>Choose the minimum level you want highlighted</p></div></div>

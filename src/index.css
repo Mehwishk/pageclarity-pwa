@@ -5266,3 +5266,11 @@ body,
 .human-check-host:empty {
   display: none;
 }
+
+/* ===== Profile editor: preset description ===== */
+.preset-description {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--mid);
+}
