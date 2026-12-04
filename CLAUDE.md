@@ -74,7 +74,9 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
   light button where the phone supports it, tips after 8 s, "Type the ISBN instead" at any time.
 - **Parent reports:** the report sheet POSTs to `/api/report` -> Supabase table `book_reports` (no names, emails or IPs).
   Reports never change a result; `npm run reports [-- minimum]` lists them grouped by book, category and reason.
-- Env vars (see `.env.example`): `ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (all server only), optional `VITE_GOOGLE_BOOKS_KEY`, optional `VITE_API_BASE`.
+  Junk control: optional Cloudflare Turnstile check (`VITE_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`, off when unset),
+  one report per book/category per device, and at most 30 stored reports per book per day.
+- Env vars (see `.env.example`): `ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (all server only), optional `VITE_GOOGLE_BOOKS_KEY`, optional `VITE_API_BASE`, optional `VITE_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`.
 - The camera needs HTTPS and a real browser; it does not work inside the claude.ai preview link.
 
 ## CSS System
@@ -201,7 +203,8 @@ pageclarity-guest-context   JSON: { age, categories[], sensitivities }  ← gues
 { name: "LGBTQ+ Themes",   status: "Present", tone: "present", icon: "user"     }
 { name: "Mature Themes",   status: "Mild",    tone: "mild",    icon: "sparkle"  }
 
-Profile sensitivity key for LGBTQ+ is "Homosexuality" (not "LGBTQ+ Themes") — see ProfileEditor
+Profile sensitivity storage key for LGBTQ+ is "Homosexuality" (kept so saved profiles still load); it is always
+shown to parents as "LGBTQ+ Themes". Keep all user-facing wording neutral and respectful (see the rules in api/_lib/claude.ts).
 ```
 
 ## Known Bug Pattern — CRITICAL

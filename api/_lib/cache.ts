@@ -136,3 +136,13 @@ export async function listReports(): Promise<(ReportRow & { created_at: string }
   if (error) throw new Error(`report read failed: ${error.message}`);
   return data as (ReportRow & { created_at: string })[];
 }
+
+/** Reports saved for this book in the last 24 hours. */
+export async function countRecentReports(key: string): Promise<number> {
+  const client = db();
+  if (!client) return 0;
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { count, error } = await client.from("book_reports").select("id", { count: "exact", head: true }).eq("book_key", key).gte("created_at", since);
+  if (error) { console.error("report count failed", error.message); return 0; }
+  return count ?? 0;
+}

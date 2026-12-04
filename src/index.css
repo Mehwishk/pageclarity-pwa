@@ -5239,3 +5239,21 @@ body,
 .camera-typing > p {
   display: none;
 }
+
+/* ===== Flag legend: neutral note ===== */
+.flag-legend p {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.flag-legend .flag-neutral {
+  margin-top: 6px;
+  font-style: italic;
+}
+
+/* ===== Report sheet: Turnstile human check ===== */
+.human-check:not(:empty) {
+  display: flex;
+  justify-content: center;
+  min-height: 0;
+}

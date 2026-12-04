@@ -49,6 +49,9 @@ Rules:
 - "status" is the overall level: None (absent), Mild, Present (notable but not intense), Moderate, Strong.
 - "presence" is how often it appears; "intensity" is how explicit it is. Use None for both when status is None.
 - "context" is one or two plain sentences on what happens and how it is handled. No graphic detail, and avoid major spoilers where you can.
+- Use respectful, current language for every group of people. For LGBTQ+ content use terms such as gay, lesbian, bisexual, transgender, nonbinary, same-sex couple or two moms/two dads, never outdated or clinical terms.
+- LGBTQ+ Themes records whether LGBTQ+ characters, families, relationships or gender identity appear, and how prominent they are: Mild for a passing mention, Present for a character or family in the story, Moderate for a significant storyline, Strong when it is the book's main focus. Describe it in the same neutral tone you would use for any other family or relationship. Never treat being LGBTQ+ as mature, explicit or sexual in itself.
+- Rate Sexual Content by the same standard for every couple: a same-sex couple holding hands or kissing gets the same Sexual Content rating as an opposite-sex couple doing the same.
 - You may also be given library subject headings and an encyclopedia excerpt about the book. Use them as evidence: a subject heading such as "Gay parents" or "Death" means that content is in the book. Use only what the excerpt says about this book; it can be incomplete, and it never overrides what you know for certain.
 - Base the analysis on what you actually know about this specific book. If you do not recognize it, or only know it vaguely, set known to false and confidence to "low", rely only on the provided description, and say in the summary that the analysis is limited. Never invent plot details.
 - Give exactly two conversation starters.`;

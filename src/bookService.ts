@@ -144,8 +144,8 @@ export function identifyCover(jpegBase64: string): Promise<{ found: boolean; tit
 export type ReportReason = "too_high" | "too_low" | "wrong_details" | "missing";
 
 /** Sends a parent's report that a result looks wrong. It never changes the result by itself. */
-export function reportAnalysis(book: Book, category: string, reason: ReportReason, note: string): Promise<{ ok: boolean }> {
-  return postJson("/api/report", { title: book.title, authors: book.authors, category, reason, note: note.trim() || undefined });
+export function reportAnalysis(book: Book, category: string, reason: ReportReason, note: string, humanToken?: string | null): Promise<{ ok: boolean }> {
+  return postJson("/api/report", { title: book.title, authors: book.authors, category, reason, note: note.trim() || undefined, humanToken: humanToken || undefined });
 }
 
 // ----- Free cross-check against library subject tags -----

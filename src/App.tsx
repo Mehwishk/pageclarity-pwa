@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser";
 import { BarcodeFormat, DecodeHintType } from "@zxing/library";
+import { HumanCheck, TURNSTILE_SITE_KEY } from "./turnstile";
 import { analyzeBook, cleanIsbn, identifyCover, isIsbn, lookupBook, type Analysis, type Book, reportAnalysis, type ReportReason, getSubjectTags, findTagMismatches, type TagMismatch } from "./bookService";
 import logoMark from "./assets/pageclarity-logo-mark.svg";
 
@@ -92,7 +93,7 @@ const categories: { name: string; status: string; tone: string; icon: IconName; 
   { name: "Sexual Content", status: "None", tone: "clear", icon: "heart", presence: "None", intensity: "None", context: "No sexual content was identified in this edition." },
   { name: "Language", status: "None", tone: "clear", icon: "language", presence: "None", intensity: "None", context: "No strong or profane language was identified." },
   { name: "Substance Use", status: "None", tone: "clear", icon: "leaf", presence: "None", intensity: "None", context: "No substance use was identified." },
-  { name: "LGBTQ+ Themes", status: "Present", tone: "present", icon: "user", presence: "Brief", intensity: "Gentle", context: "A brief thematic reference was identified without explicit content." },
+  { name: "LGBTQ+ Themes", status: "None", tone: "clear", icon: "user", presence: "None", intensity: "None", context: "No LGBTQ+ characters or themes were identified." },
   { name: "Mature Themes", status: "Mild", tone: "mild", icon: "sparkle", presence: "Recurring", intensity: "Gentle", context: "The story includes mortality, grief, and accepting the natural cycle of life." },
 ];
 
@@ -331,13 +332,28 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
   const [feedbackNote, setFeedbackNote] = useState("");
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSending, setFeedbackSending] = useState(false);
+  const [humanToken, setHumanToken] = useState<string | null>(null);
+  const [waitingForCheck, setWaitingForCheck] = useState(false);
+  useEffect(() => {
+    if (waitingForCheck && humanToken) void sendFeedback();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waitingForCheck, humanToken]);
+  // One report per book and category from this device; more would just be noise.
+  const reportedKey = (category: string) => `pageclarity-reported:${book?.title}|${book?.authors[0] || ""}|${category}`;
+  const alreadyReported = (category: string) => { try { return window.localStorage.getItem(reportedKey(category)) !== null; } catch { return false; } };
   const sendFeedback = async () => {
     setFeedbackError(null);
     // The built-in demo book has nothing to report against; just confirm.
     if (book && feedbackFlag) {
+      if (alreadyReported(feedbackFlag)) { setFeedbackError("You’ve already reported this part of this book. Thank you, it’s with our team."); return; }
+      // The check usually finishes on its own in a second or two; send as soon as it does.
+      if (TURNSTILE_SITE_KEY && !humanToken) { setWaitingForCheck(true); return; }
+      setWaitingForCheck(false);
       setFeedbackSending(true);
       try {
-        await reportAnalysis(book, feedbackFlag, feedbackType, feedbackNote);
+        await reportAnalysis(book, feedbackFlag, feedbackType, feedbackNote, humanToken);
+        try { window.localStorage.setItem(reportedKey(feedbackFlag), new Date().toISOString()); } catch { /* private mode */ }
+        setHumanToken(null); // each check is good for one report; the next report gets a fresh one
       } catch (error) {
         setFeedbackError(error instanceof Error ? error.message : "We couldn’t send your report.");
         setFeedbackSending(false);
@@ -521,8 +537,9 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
               {([["too_high", "Rated too high"], ["too_low", "Rated too low"], ["wrong_details", "Description is wrong"], ["missing", "Something is missing"]] as [ReportReason, string][]).map(([value, label]) => <button className={feedbackType === value ? "selected" : ""} onClick={() => setFeedbackType(value)} key={value}><span>{feedbackType === value && <Icon name="check" size={13} />}</span>{label}</button>)}
             </div>
             <label className="feedback-note"><span>Additional detail <small>Optional</small></span><textarea placeholder="What did you notice? Please don’t include names or personal details." maxLength={500} value={feedbackNote} onChange={(event) => setFeedbackNote(event.target.value)} /></label>
+            <HumanCheck onToken={setHumanToken} />
             {feedbackError && <p className="feedback-error" role="alert">{feedbackError}</p>}
-            <PrimaryButton onClick={sendFeedback}>{feedbackSending ? "Sending…" : "Submit for Review"}</PrimaryButton>
+            <PrimaryButton onClick={sendFeedback}>{feedbackSending ? "Sending…" : waitingForCheck ? "One moment…" : "Submit for Review"}</PrimaryButton>
           </> : <div className="feedback-thanks" aria-live="polite"><div className="success-mark"><Icon name="check" size={26} /></div><h2>Thanks for the context.</h2><p>Your report has been saved for review. If other parents notice the same thing, we’ll re-check this book.</p><PrimaryButton onClick={() => { setFeedbackFlag(null); setFeedbackSent(false); }}>Done</PrimaryButton></div>}
         </section>
       </div>}
@@ -548,7 +565,7 @@ function History({ navigate }: { navigate: (screen: Screen) => void }) {
 }
 
 function FlagLegend() {
-  return <p className="flag-legend"><span><b>Any</b> even mild mentions</span><span><b>Notable</b> clearly part of the story</span><span><b>Strong</b> moderate or intense content</span></p>;
+  return <div className="flag-legend"><p><span><b>Any</b> even mild mentions</span><span><b>Notable</b> clearly part of the story</span><span><b>Strong</b> moderate or intense content</span></p><p className="flag-neutral">Highlights only show what you asked to know about. They aren’t a judgment of the book or of anyone in it.</p></div>;
 }
 
 function SensitivityControl({ label, icon, level, onChange, disabled = false }: { label: string; icon: IconName; level: FlagLevel; onChange: (level: FlagLevel) => void; disabled?: boolean }) {
@@ -562,7 +579,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
     { label: "Sexual Content", icon: "heart" },
     { label: "Language", icon: "language" },
     { label: "Substance Use", icon: "leaf" },
-    { label: "Homosexuality", icon: "user" },
+    { label: "Homosexuality", icon: "user" }, // storage key; shown as "LGBTQ+ Themes"
     { label: "Mature Themes", icon: "sparkle" },
   ];
   const defaultSensitivities: FlagSettings = { ...valuesPresets.Moderate };
@@ -626,7 +643,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
           <div className="settings-title"><span><Icon name="settings" /></span><div><h2>Flag Sensitivity</h2><p>Choose the minimum level you want highlighted</p></div></div>
           <FlagLegend />
           {profile !== "Custom" && <div className="preset-notice"><Icon name="check" size={16} /><p><strong>{profile} preset applied</strong>Select Custom to adjust individual categories.</p></div>}
-          {sensitivityItems.map((item) => <SensitivityControl key={item.label} label={item.label} icon={item.icon} level={sensitivities[item.label]} disabled={profile !== "Custom"} onChange={(level) => setSensitivities((current) => ({ ...current, [item.label]: level }))} />)}
+          {sensitivityItems.map((item) => <SensitivityControl key={item.label} label={item.label === "Homosexuality" ? "LGBTQ+ Themes" : item.label} icon={item.icon} level={sensitivities[item.label]} disabled={profile !== "Custom"} onChange={(level) => setSensitivities((current) => ({ ...current, [item.label]: level }))} />)}
         </section>
         <PrimaryButton onClick={saveProfile}>Save Profile</PrimaryButton>
       </div>
@@ -866,7 +883,7 @@ function SourcesMethodology({ onBack, onFlag }: { onBack: () => void; onFlag: ()
     ["Language", "Profanity, slurs, or crude humor"],
     ["Violence", "Physical harm, death, or graphic conflict"],
     ["Sexual content", "Romantic scenes, intimacy, or explicit material"],
-    ["LGBTQ+ themes", "Characters or storylines involving same-sex relationships or gender identity"],
+    ["LGBTQ+ themes", "LGBTQ+ characters, families or relationships, or stories about gender identity"],
     ["Substance use", "Alcohol, drugs, or smoking depicted or normalized"],
     ["Mature themes", "Abuse, trauma, mental health, or heavy emotional content"],
   ];
@@ -875,8 +892,8 @@ function SourcesMethodology({ onBack, onFlag }: { onBack: () => void; onFlag: ()
       <Header title="Sources & Methodology" onBack={onBack} />
       <div className="sources-scroll">
         <div className="sources-intro"><span className="eyebrow">BEHIND EACH RESULT</span><h1>How PageClarity analyzes books.</h1><p>We combine publicly available book data with AI analysis to flag content based on your family’s settings. Here’s exactly how it works.</p></div>
-        <section className="method-step"><span>01</span><div><h2>Where our book data comes from</h2><p>We pull titles, authors, descriptions, and genre information from Google Books and Open Library — two of the largest publicly available book databases.</p></div></section>
-        <section className="method-step"><span>02</span><div><h2>How content is analyzed</h2><p>Our AI reviews each book’s known themes, plot summaries, and descriptions against your child’s content filter settings. It looks for language, violence, sexual content, LGBTQ+ themes, substance use, and mature subject matter — then flags only what falls outside your family’s chosen thresholds.</p></div></section>
+        <section className="method-step"><span>01</span><div><h2>Where our book data comes from</h2><p>We pull titles, authors, descriptions, and library subject tags from Google Books and Open Library, two of the largest public book databases. When a book has a Wikipedia article, we also use its plot and themes sections.</p></div></section>
+        <section className="method-step"><span>02</span><div><h2>How content is analyzed</h2><p>Our AI describes what each book contains in six categories: language, violence, sexual content, LGBTQ+ themes, substance use, and mature themes. It reports facts in neutral terms and doesn’t judge whether content is good or bad. Your family’s settings then decide which findings are highlighted for your child.</p></div></section>
         <section className="category-definitions">
           <span className="eyebrow">CONTENT GUIDE</span><h2>What each category means</h2>
           <dl>{definitions.map(([term, detail]) => <div key={term}><dt>{term}</dt><dd>{detail}</dd></div>)}</dl>
