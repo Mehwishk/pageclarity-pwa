@@ -630,7 +630,7 @@ function SettingsOverview({ navigate, addProfile, editProfile, onLogin, onSignup
               <div className="child-actions"><button onClick={editProfile} aria-label={`Edit ${item.name}`}><Icon name="settings" size={16} /></button><button onClick={() => setDeleteProfile(item)} aria-label={`Delete ${item.name}`}><Icon name="trash" size={16} /></button></div>
             </div>)}
           </div>
-          <button className="add-child-card" onClick={addProfile}><span>+</span><div><strong>Create another child profile</strong><small>Personalize guidance for a different reader</small></div></button>
+          <button className="add-child-card" onClick={addProfile}><span>+</span><div><strong>{profiles.length ? "Create another child profile" : "Create a child profile"}</strong><small>{profiles.length ? "Personalize guidance for a different reader" : "Personalize guidance for your reader"}</small></div></button>
         </section>}
         <section className="settings-menu">
           <div className="settings-section-heading"><div><span className="eyebrow">PREFERENCES & TRUST</span><h2>App settings</h2></div></div>
