@@ -267,6 +267,22 @@ const statusTone: Record<string, string> = { None: "clear", Mild: "mild", Presen
 const statusWeight: Record<string, number> = { None: 0, Mild: 4, Present: 6, Moderate: 10, Strong: 16 };
 const confidenceLabel = { high: "High", medium: "Medium", low: "Low" } as const;
 
+// Per-category flag settings: 0 = flag anything present, 1 = flag moderate or strong, 2 = never flag.
+// Profiles store the LGBTQ+ category under the key "Homosexuality".
+const settingKey = (category: string) => category === "LGBTQ+ Themes" ? "Homosexuality" : category;
+const valuesPresets: Record<string, Record<string, number>> = {
+  Moderate: { "Violence": 1, "Sexual Content": 1, "Language": 1, "Substance Use": 1, "Homosexuality": 1, "Mature Themes": 1 },
+  Conservative: { "Violence": 1, "Sexual Content": 0, "Language": 0, "Substance Use": 0, "Homosexuality": 0, "Mature Themes": 0 },
+};
+const crossesSetting = (status: string, level = 1) =>
+  level === 0 ? status !== "None" : level === 1 ? status === "Moderate" || status === "Strong" : false;
+// "9–10 years" -> [9, 10]; "12+" -> [12, 99]; "8" -> [8, 8]
+const ageSpan = (text?: string): [number, number] | null => {
+  const numbers = (text?.match(/\d+/g) || []).map(Number);
+  if (!numbers.length) return null;
+  return [numbers[0], numbers[1] ?? (text?.includes("+") ? 99 : numbers[0])];
+};
+
 function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisError, onRetry }: { onBack: () => void; onScan: () => void; onCompare: () => void; onFlag: () => void; book?: Book | null; analysis?: Analysis | null; analysisError?: string | null; onRetry?: () => void }) {
   // Real analysis when available; otherwise the built-in Charlotte's Web demo.
   const resultCategories: typeof categories = analysis
@@ -303,37 +319,43 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
     }
   })();
   activeFamilyProfile.values = normalizeValuesProfile(activeFamilyProfile.values);
-  const guestContext: { age: string; categories: string[] } | null = (() => {
+  const guestContext: { age: string; sensitivities?: Record<string, number> } | null = (() => {
     if (activeFamilyProfile.name !== "Guest") return null;
     try { return JSON.parse(window.sessionStorage.getItem("pageclarity-guest-context") || "null"); } catch { return null; }
   })();
+  // A category is highlighted only when this book's content reaches the level the settings flag.
+  const highlightsFor = (settings: Record<string, number>) =>
+    resultCategories.filter((item) => crossesSetting(item.status, settings[settingKey(item.name)])).map((item) => item.name);
   const lensCatalog = [
-    { name: "Moderate", short: "Balanced preset", score: 82, verdict: "Light guidance", emphasis: ["Violence", "Mature Themes"] },
-    { name: "Conservative", short: "Values template", score: 70, verdict: "Review first", emphasis: ["Sexual Content", "Language", "LGBTQ+ Themes", "Mature Themes"] },
+    { name: "Moderate", short: "Balanced preset", score: 82, verdict: "Light guidance", emphasis: highlightsFor(valuesPresets.Moderate) },
+    { name: "Conservative", short: "Values template", score: 70, verdict: "Review first", emphasis: highlightsFor(valuesPresets.Conservative) },
   ].map(withRealScore);
-  const categorySettingNames: Record<string, string> = { "LGBTQ+ Themes": "Homosexuality" };
-  const customEmphasis = resultCategories.filter((item) => activeFamilyProfile.sensitivities?.[categorySettingNames[item.name] || item.name] !== 2).map((item) => item.name);
+  const guestSettings = Object.fromEntries(Object.entries(guestContext?.sensitivities || {}).map(([category, level]) => [settingKey(category), level]));
+  // Saved settings win; presets fill in anything missing (older profiles, guests who skipped setup).
+  const activeSettings = activeFamilyProfile.name === "Guest"
+    ? { ...valuesPresets.Moderate, ...guestSettings }
+    : { ...(valuesPresets[activeFamilyProfile.values] || valuesPresets.Moderate), ...(activeFamilyProfile.sensitivities || {}) };
+  const activeHighlights = highlightsFor(activeSettings);
   const savedLens = withRealScore(activeFamilyProfile.name === "Guest"
-    ? { name: "Guest", short: "One-time choices", score: Math.max(64, 90 - (guestContext?.categories.length || 2) * 3), verdict: "Guest guidance", emphasis: guestContext?.categories || ["Violence", "Mature Themes"] }
+    ? { name: "Guest", short: "One-time choices", score: Math.max(64, 90 - activeHighlights.length * 3), verdict: "Guest guidance", emphasis: activeHighlights }
     : activeFamilyProfile.values === "Custom"
-    ? { name: "Custom", short: "Family-defined", score: Math.max(64, 90 - customEmphasis.length * 3), verdict: customEmphasis.length > 3 ? "Review together" : "Light guidance", emphasis: customEmphasis }
-    : lensCatalog.find((item) => item.name === activeFamilyProfile.values) || lensCatalog[0]);
+    ? { name: "Custom", short: "Family-defined", score: Math.max(64, 90 - activeHighlights.length * 3), verdict: activeHighlights.length > 3 ? "Review together" : "Light guidance", emphasis: activeHighlights }
+    : { ...(lensCatalog.find((item) => item.name === activeFamilyProfile.values) || lensCatalog[0]), emphasis: activeHighlights });
+  const readerAge = guestContext?.age || (activeFamilyProfile.name === "Guest" ? undefined : activeFamilyProfile.age);
+  const ageFit = (() => {
+    const bookAges = ageSpan(analysis?.ageRange);
+    const childAges = ageSpan(readerAge);
+    if (!bookAges || !childAges) return null;
+    const who = activeFamilyProfile.name === "Guest" ? "your reader" : activeFamilyProfile.name;
+    if (childAges[1] < bookAges[0]) return { tone: "older", text: `Written for older readers than ${who}` };
+    if (childAges[0] > bookAges[1]) return { tone: "younger", text: `Written for younger readers than ${who}` };
+    return { tone: "fits", text: `Fits ${who}’s age` };
+  })();
   const profiles = [
     { ...savedLens, name: activeFamilyProfile.name === "Guest" ? "Guest mode" : `${activeFamilyProfile.name}’s Profile`, short: activeFamilyProfile.name === "Guest" ? "Balanced defaults · No profile" : `${activeFamilyProfile.values} · Active child`, savedValues: activeFamilyProfile.values },
     ...lensCatalog.map((item) => ({ ...item, savedValues: item.name })),
   ];
-  const lensChanges: Record<string, { category: string; from: string; to: string }[]> = {
-    Moderate: [
-      { category: "Violence", from: "Objective finding", to: "Moderate+ highlighted" },
-      { category: "Mature Themes", from: "Objective finding", to: "Moderate+ highlighted" },
-    ],
-    Conservative: [
-      { category: "Sexual Content", from: "Context only", to: "Prioritized" },
-      { category: "Language", from: "Standard", to: "Prioritized" },
-      { category: "Mature Themes", from: "Standard", to: "Prioritized" },
-    ],
-    Custom: customEmphasis.map((category) => ({ category, from: "Objective finding", to: "Your threshold" })),
-  };
+  const lensChanges = savedLens.emphasis.map((category) => ({ category, from: "Objective finding", to: "Reaches your flag setting" }));
   const [profile, setProfile] = useState(profiles[0]);
   const [profileSheet, setProfileSheet] = useState(false);
   const [comparingProfiles, setComparingProfiles] = useState(false);
@@ -345,7 +367,7 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
           <div className="result-backdrop"><span>{displayTitle.toUpperCase()}</span></div>
           {book ? <div className={`book-cover ${showCover ? "has-image" : ""}`}>{showCover ? <img src={book.coverUrl} alt={`Cover of ${book.title}`} onError={() => setCoverFailed(true)} /> : <><Icon name="book" size={34} /><strong>{book.title.toUpperCase()}</strong><small>{displayAuthor.toUpperCase()}</small></>}</div>
             : <div className="book-cover"><span>CHARLOTTE’S</span><Icon name="sparkle" size={34} /><strong>WEB</strong><small>E. B. WHITE</small></div>}
-          <div className="book-info"><span className="eyebrow">{book ? (analysis ? "ANALYSIS COMPLETE" : "BOOK FOUND") : "SAMPLE ANALYSIS"}</span><h1>{book ? book.title : <>Charlotte’s<br />Web</>}</h1><p>{book ? [displayAuthor, book.year].filter(Boolean).join(" · ") : "E. B. White · 1952"}</p>{(analysis || !book) && <span className="age-badge">{guestContext ? `Viewed for age ${guestContext.age}` : `Best for ages ${analysis?.ageRange || "8–12"}`}</span>}</div>
+          <div className="book-info"><span className="eyebrow">{book ? (analysis ? "ANALYSIS COMPLETE" : "BOOK FOUND") : "SAMPLE ANALYSIS"}</span><h1>{book ? book.title : <>Charlotte’s<br />Web</>}</h1><p>{book ? [displayAuthor, book.year].filter(Boolean).join(" · ") : "E. B. White · 1952"}</p>{(analysis || !book) && <span className="age-badge">{analysis ? `Best for ages ${analysis.ageRange}` : guestContext ? `Viewed for age ${guestContext.age}` : "Best for ages 8–12"}</span>}{ageFit && <span className={`age-fit age-fit-${ageFit.tone}`}>{ageFit.text}</span>}</div>
         </section>
         {activeFamilyProfile.name === "Guest" ? <div className="profile-lens guest-result-lens">
           <span><small>VIEWED THROUGH</small><strong>Guest choices</strong></span>
@@ -427,7 +449,7 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
             <div className="profile-versus"><div><small>ACTIVE CHILD</small><strong>{activeFamilyProfile.name} · {activeFamilyProfile.values}</strong><b>{savedLens.score}</b><span>{savedLens.emphasis.length} highlights</span></div><i>vs</i><div><small>OBJECTIVE BASELINE</small><strong>Neutral</strong><b>86</b><span>2 highlights</span></div></div>
             <div className="profile-differences">
               <span>WHAT CHANGES</span>
-              {lensChanges[activeFamilyProfile.values]?.map((change) => <div key={change.category}><strong>{change.category}</strong><p>{change.from} <Icon name="arrow" size={13} /> {change.to}</p></div>)}
+              {lensChanges.map((change) => <div key={change.category}><strong>{change.category}</strong><p>{change.from} <Icon name="arrow" size={13} /> {change.to}</p></div>)}
               <div className="unchanged"><strong>Book facts</strong><p>Unchanged across every lens</p></div>
             </div>
             <div className="facts-note"><Icon name="check" size={17} /><p><strong>One analysis, different emphasis</strong>Profiles never change what we found in the book—only how prominently each finding is shown.</p></div>
@@ -502,10 +524,7 @@ function ProfileEditor({ navigate, isNew }: { navigate: (screen: Screen) => void
     }
   });
   const [savedProfile, setSavedProfile] = useState<SavedProfile | null>(null);
-  const presets: Record<string, Record<string, number>> = {
-    Moderate: { "Violence": 1, "Sexual Content": 1, "Language": 1, "Substance Use": 1, "Homosexuality": 1, "Mature Themes": 1 },
-    Conservative: { "Violence": 1, "Sexual Content": 0, "Language": 0, "Substance Use": 0, "Homosexuality": 0, "Mature Themes": 0 },
-  };
+  const presets = valuesPresets;
 
   const selectValuesProfile = (nextProfile: string) => {
     setProfile(nextProfile);

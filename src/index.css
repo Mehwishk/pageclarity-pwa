@@ -5020,3 +5020,27 @@ body,
 .loading-error p {
   max-width: 280px;
 }
+
+/* ===== Results: age fit (child's age vs the book's suggested age) ===== */
+.age-fit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  margin-top: 4px;
+  padding: 3px 8px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #fff;
+}
+.age-fit::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.age-fit-fits { background: #2a9d8f59; color: #bff0e8; }
+.age-fit-older { background: #f5b94040; color: #ffe2a3; }
+.age-fit-younger { background: #2ab5cc40; color: #c4f1f9; }
