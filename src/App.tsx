@@ -3,7 +3,8 @@ import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser"
 import { BarcodeFormat, DecodeHintType } from "@zxing/library";
 import { getHumanToken, prepareHumanToken } from "./turnstile";
 import { analyzeBook, cleanIsbn, identifyCover, isIsbn, lookupBook, type Analysis, type Book, reportAnalysis, type ReportReason, getSubjectTags, findTagMismatches, type TagMismatch } from "./bookService";
-import logoMark from "./assets/pageclarity-logo-mark.svg";
+import logoBadge from "./assets/pageclarity-badge.svg";
+import logoWordmark from "./assets/pageclarity-wordmark.svg";
 
 type Screen = "home" | "guestSetup" | "loading" | "results" | "history" | "settings" | "profile" | "accessibility" | "privacy" | "privacyPolicy" | "sources" | "contact" | "login" | "signup" | "bookstore" | "compare";
 // Content presets. Older saved profiles used "Conservative" (now Detailed) and "Moderate" (now Selective).
@@ -62,9 +63,9 @@ function Logo() {
   return (
     <div className="logo">
       <div className="logo-mark" aria-hidden="true">
-        <img src={logoMark} alt="" />
+        <img src={logoBadge} alt="" />
       </div>
-      <span className="wordmark">Page<span>Clarity</span></span>
+      <img className="wordmark wordmark-image" src={logoWordmark} alt="PageClarity" />
     </div>
   );
 }

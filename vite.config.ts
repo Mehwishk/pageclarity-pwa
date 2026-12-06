@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
       !isPreview &&
         VitePWA({
           registerType: "autoUpdate",
-          includeAssets: ["apple-touch-icon.png", "icon-192.png", "icon-512.png"],
+          includeAssets: ["apple-touch-icon.png", "icon-192.png", "icon-512.png", "favicon.svg"],
           manifest: {
             name: "PageClarity",
             short_name: "PageClarity",
@@ -23,7 +23,7 @@ export default defineConfig(({ mode }) => {
             scope: "/",
             display: "standalone",
             orientation: "portrait",
-            background_color: "#0D1E28",
+            background_color: "#FDF6EC", // cream, matching the logo, for the launch screen
             theme_color: "#1C7A6E",
             lang: "en",
             icons: [

@@ -30,8 +30,11 @@ Repo: github.com/Mehwishk/pageclarity-pwa (branch: main)
   src/main.tsx         <- React entry point
   src/index.css        <- ALL styles, formatted and split into ===== sections per screen.
                           Rules lower in the file win; append fixes at the bottom.
-  src/assets/pageclarity-logo-mark.svg  <- teal rounded-square logo
-  public/              <- PWA icons
+  src/assets/pageclarity-badge.svg     <- logo: rabbit-reading badge (vector, traced from the brand artwork)
+  src/assets/pageclarity-wordmark.svg  <- logo: "PAGE CLARITY" lettering (vector)
+  src/assets/pageclarity-logo.svg      <- full stacked logo (badge over lettering), for splash/marketing
+                                          Logo brown #856743, cream #FDF6EC. Use these files as-is; don't redraw.
+  public/              <- PWA icons (cream square + badge) and favicon.svg
   vite.config.ts       <- PWA manifest lives here (vite-plugin-pwa)
   index.html           <- app shell
 ```
