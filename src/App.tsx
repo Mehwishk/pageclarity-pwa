@@ -3,6 +3,7 @@ import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser"
 import { BarcodeFormat, DecodeHintType } from "@zxing/library";
 import { getHumanToken, prepareHumanToken } from "./turnstile";
 import { analyzeBook, cleanIsbn, identifyCover, isIsbn, lookupBook, type Analysis, type Book, reportAnalysis, type ReportReason, getSubjectTags, findTagMismatches, type TagMismatch } from "./bookService";
+import { addToCompare, clearHistory, entryKey, getCompareEntries, getHistory, MAX_COMPARE, removeFromCompare, savedLabel, saveToHistory, type HistoryEntry } from "./history";
 import logoBadge from "./assets/pageclarity-badge.svg";
 import logoWordmark from "./assets/pageclarity-wordmark.svg";
 
@@ -307,6 +308,44 @@ const ageSpan = (text?: string): [number, number] | null => {
   return [numbers[0], numbers[1] ?? (text?.includes("+") ? 99 : numbers[0])];
 };
 
+// The profile results are viewed through: the active child profile, or "Guest".
+type FamilyProfile = { id: number; name: string; age: string; values: string; sensitivities: Record<string, unknown> };
+const guestProfile = (): FamilyProfile => ({ id: 0, name: "Guest", age: "General", values: "Selective", sensitivities: {} });
+function readActiveProfile(): FamilyProfile {
+  try {
+    if (window.localStorage.getItem("pageclarity-authenticated") !== "true") return guestProfile();
+    const stored = JSON.parse(window.localStorage.getItem("pageclarity-profiles") || "[]");
+    const activeId = Number(window.localStorage.getItem("pageclarity-active-profile"));
+    if (activeId === 0) return guestProfile();
+    const found = stored.find((item: { id: number }) => item.id === activeId) || stored[0];
+    return found ? { ...found, values: normalizeValuesProfile(found.values) } : guestProfile();
+  } catch {
+    return guestProfile();
+  }
+}
+/** Flag level per category for a profile; guests use their one-time setup choices. */
+function readFlagSettings(profile: FamilyProfile): FlagSettings {
+  if (profile.name !== "Guest") return { ...(valuesPresets[profile.values] || valuesPresets.Selective), ...toFlagSettings(profile.sensitivities) };
+  try {
+    const guest = JSON.parse(window.sessionStorage.getItem("pageclarity-guest-context") || "null");
+    const chosen = Object.fromEntries(Object.entries(toFlagSettings(guest?.sensitivities)).map(([category, level]) => [settingKey(category), level]));
+    return { ...valuesPresets.Selective, ...chosen };
+  } catch {
+    return { ...valuesPresets.Selective };
+  }
+}
+/** Same fit score as the results screen: 100, minus points per category, doubled for highlights. */
+function fitFor(analysis: Analysis, settings: FlagSettings) {
+  const highlights = analysis.categories.filter((item) => crossesSetting(item.status, settings[settingKey(item.name)])).map((item) => item.name);
+  const penalty = analysis.categories.reduce((sum, item) => sum + (statusWeight[item.status] || 0) * (highlights.includes(item.name) ? 2 : 1), 0);
+  const score = Math.max(30, Math.min(99, 100 - penalty));
+  const verdict = score >= 85 ? "Light guidance" : score >= 70 ? "Review together" : "Review first";
+  const tone = score >= 85 ? "all-clear" : score >= 70 ? "review" : "flagged";
+  return { score, verdict, tone, highlights };
+}
+const coverTones = ["cw", "wr", "tg"];
+const coverTone = (key: string) => coverTones[[...key].reduce((sum, char) => sum + char.charCodeAt(0), 0) % coverTones.length];
+
 function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisError, onRetry }: { onBack: () => void; onScan: () => void; onCompare: () => void; onFlag: () => void; book?: Book | null; analysis?: Analysis | null; analysisError?: string | null; onRetry?: () => void }) {
   // Real analysis when available; otherwise the built-in Charlotte's Web demo.
   const resultCategories: typeof categories = analysis
@@ -546,18 +585,29 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
   );
 }
 
-function History({ navigate }: { navigate: (screen: Screen) => void }) {
-  const books = [
-    { title: "Charlotte’s Web", author: "E. B. White", date: "Today", status: "Review", cover: "cw" },
-    { title: "The Wild Robot", author: "Peter Brown", date: "May 18", status: "All Clear", cover: "wr" },
-    { title: "The Giver", author: "Lois Lowry", date: "May 12", status: "Flagged", cover: "tg" },
-  ];
+function History({ navigate, onOpen }: { navigate: (screen: Screen) => void; onOpen: (entry: HistoryEntry) => void }) {
+  const [entries] = useState(getHistory);
+  const profile = readActiveProfile();
+  const settings = readFlagSettings(profile);
   return (
     <main className="screen history-screen">
-      <div className="page-heading"><span className="eyebrow">YOUR LIBRARY</span><h1>Scan History</h1><p>Books you’ve checked recently.</p></div>
-      <div className="history-list">
-        {books.map((book) => <button className="history-card" key={book.title} onClick={() => navigate("results")}><div className={`mini-cover ${book.cover}`}><Icon name="book" /></div><div className="history-copy"><strong>{book.title}</strong><span>{book.author}</span><small>{book.date}</small></div><div className="history-status"><span className={book.status.toLowerCase().replace(" ", "-")}>{book.status}</span><Icon name="chevron" size={18} /></div></button>)}
-      </div>
+      <div className="page-heading"><span className="eyebrow">YOUR LIBRARY</span><h1>Scan History</h1><p>{entries.length ? `Books you’ve checked on this device, viewed for ${profile.name === "Guest" ? "your reader" : profile.name}.` : "Books you check will appear here."}</p></div>
+      {entries.length === 0 ? <div className="history-empty">
+        <Icon name="book" size={30} />
+        <strong>No books yet</strong>
+        <p>Scan a barcode or search for a title. Each result is saved here on this device, so you can open it again any time.</p>
+        <PrimaryButton icon="scan" onClick={() => navigate("bookstore")}>Scan a book</PrimaryButton>
+      </div> : <div className="history-list">
+        {entries.map((entry) => {
+          const fit = fitFor(entry.analysis, settings);
+          return <button className="history-card" key={entry.key} onClick={() => onOpen(entry)}>
+            <div className={`mini-cover ${coverTone(entry.key)} ${entry.book.coverUrl ? "has-image" : ""}`}>{entry.book.coverUrl ? <img src={entry.book.coverUrl} alt="" onError={(event) => { event.currentTarget.remove(); }} /> : null}<Icon name="book" /></div>
+            <div className="history-copy"><strong>{entry.book.title}</strong><span>{entry.book.authors.join(", ") || "Unknown author"}</span><small>{savedLabel(entry.savedAt)} · Fit {fit.score}/100</small></div>
+            <div className="history-status"><span className={fit.tone}>{fit.verdict}</span><Icon name="chevron" size={18} /></div>
+          </button>;
+        })}
+        <p className="history-note">Saved only on this phone. You can delete it in Settings → Privacy.</p>
+      </div>}
       <TabBar active="history" navigate={navigate} />
     </main>
   );
@@ -847,7 +897,7 @@ function PrivacySettings({ onBack, onManageProfiles, onAccountDeleted, onContact
         <section className="never-sell"><Icon name="check" /><div><h2>We never sell your data.</h2><p>PageClarity does not share, sell, or monetize any information about you or your family.</p></div></section>
         <section className="data-actions">
           <div className="settings-section-heading"><div><span className="eyebrow">YOUR CONTROLS</span><h2>Manage your data</h2></div></div>
-          <button onClick={() => { window.localStorage.removeItem("pageclarity-history"); setHistoryDeleted(true); }}><span><Icon name="clock" /></span><div><strong>{historyDeleted ? "Scan history deleted" : "Delete scan history"}</strong><small>{historyDeleted ? "History has been removed from this device" : "Remove all previously scanned books"}</small></div>{historyDeleted ? <Icon name="check" /> : <Icon name="chevron" />}</button>
+          <button onClick={() => { clearHistory(); setHistoryDeleted(true); }}><span><Icon name="clock" /></span><div><strong>{historyDeleted ? "Scan history deleted" : "Delete scan history"}</strong><small>{historyDeleted ? "History has been removed from this device" : "Remove all previously scanned books"}</small></div>{historyDeleted ? <Icon name="check" /> : <Icon name="chevron" />}</button>
           <button onClick={onManageProfiles}><span><Icon name="user" /></span><div><strong>Delete a child profile</strong><small>Choose a profile from Your Account</small></div><Icon name="chevron" /></button>
           <button onClick={exportData}><span><Icon name="share" /></span><div><strong>Export my data</strong><small>Download a copy as a JSON file</small></div><Icon name="chevron" /></button>
           <button className="delete-account-row" onClick={() => setDeleteAccountOpen(true)}><span><Icon name="trash" /></span><div><strong>Delete my account</strong><small>Permanently remove account and family data</small></div><Icon name="chevron" /></button>
@@ -984,7 +1034,7 @@ async function nativeIsbnDetector(): Promise<NativeBarcodeDetector | null> {
 }
 
 function BookstoreMode({ onBack, onResults, onCompare, onFound }: { onBack: () => void; onResults: () => void; onCompare: () => void; onFound: (query: string) => void }) {
-  const [scanned] = useState(2);
+  const [tray] = useState(getCompareEntries);
   const [flash, setFlash] = useState(false);
   const [scanMode, setScanMode] = useState<"isbn" | "cover">("isbn");
   const [camera, setCamera] = useState<"starting" | "live" | "unavailable">("starting");
@@ -1147,8 +1197,8 @@ function BookstoreMode({ onBack, onResults, onCompare, onFound }: { onBack: () =
       </div>
       <div className="camera-controls">
         <div className="scan-tray">
-          <div className="tray-covers"><i>W</i><i>G</i>{scanned > 2 && <i>C</i>}</div>
-          <button onClick={onCompare}><span><strong>{scanned} books</strong><small>Comparison tray</small></span><Icon name="chevron" /></button>
+          <div className="tray-covers">{tray.length ? tray.map((entry) => <i key={entry.key}>{entry.book.title.replace(/^(the|a|an)\s+/i, "")[0]?.toUpperCase()}</i>) : <i className="tray-empty">+</i>}</div>
+          <button onClick={onCompare}><span><strong>{tray.length === 1 ? "1 book" : `${tray.length} books`}</strong><small>{tray.length ? "Comparison tray" : "Scanned books gather here"}</small></span><Icon name="chevron" /></button>
         </div>
         <div className="shutter-row"><button className="mini-camera-action" aria-label="Toggle light" disabled><Icon name="sparkle" /></button><button className="shutter" onClick={capture} disabled={busy} aria-label={scanMode === "isbn" ? "Capture barcode" : "Capture book cover"}><span /></button><button className="mini-camera-action" onClick={onResults} aria-label="Open last result"><Icon name="book" /></button></div>
       </div>
@@ -1156,29 +1206,66 @@ function BookstoreMode({ onBack, onResults, onCompare, onFound }: { onBack: () =
   );
 }
 
-function Compare({ onBack, onScan }: { onBack: () => void; onScan: () => void }) {
-  const rows = [
-    { label: "Clarity score", values: ["86", "93", "68"] },
-    { label: "Best for", values: ["8–12", "7–11", "12–15"] },
-    { label: "Violence", values: ["Mild", "None", "Moderate"] },
-    { label: "Language", values: ["None", "None", "Mild"] },
-    { label: "Mature themes", values: ["Mild", "Mild", "Strong"] },
-  ];
+const statusOrder = ["None", "Mild", "Present", "Moderate", "Strong"];
+
+function Compare({ onBack, onScan, onOpen }: { onBack: () => void; onScan: () => void; onOpen: (entry: HistoryEntry) => void }) {
+  const [entries, setEntries] = useState(getCompareEntries);
+  const [picking, setPicking] = useState(false);
+  const profile = readActiveProfile();
+  const settings = readFlagSettings(profile);
+  const reader = profile.name === "Guest" ? "your reader" : profile.name;
+  const fits = entries.map((entry) => fitFor(entry.analysis, settings));
+  const others = getHistory().filter((entry) => !entries.some((item) => item.key === entry.key));
+  const refresh = () => setEntries(getCompareEntries());
+  const remove = (key: string) => { removeFromCompare(key); refresh(); };
+  const add = (key: string) => { addToCompare(key); setPicking(false); refresh(); };
+  const columns = { gridTemplateColumns: `repeat(${Math.max(entries.length, 1)}, 1fr)` };
+
+  // Mark the best value in a row only when the books actually differ.
+  const bestIndexes = (values: number[], higherIsBetter: boolean) => {
+    if (values.length < 2 || values.every((value) => value === values[0])) return [];
+    const best = higherIsBetter ? Math.max(...values) : Math.min(...values);
+    return values.map((value, index) => value === best ? index : -1).filter((index) => index >= 0);
+  };
+  const scoreRow = { label: `Fit for ${reader}`, values: fits.map((fit) => `${fit.score}`), best: bestIndexes(fits.map((fit) => fit.score), true), flagged: [] as boolean[] };
+  const ageRow = { label: "Best for", values: entries.map((entry) => entry.analysis.ageRange), best: [] as number[], flagged: [] as boolean[] };
+  const categoryRows = categories.map((category) => {
+    const statuses = entries.map((entry) => entry.analysis.categories.find((item) => item.name === category.name)?.status || "None");
+    return { label: category.name, values: statuses, best: bestIndexes(statuses.map((status) => statusOrder.indexOf(status)), false), flagged: statuses.map((status) => crossesSetting(status, settings[settingKey(category.name)])) };
+  });
+  const topScore = Math.max(...fits.map((fit) => fit.score));
+  const leaders = entries.filter((_, index) => fits[index].score === topScore);
+
   return (
     <main className="screen compare-screen">
       <Header title="Compare Books" onBack={onBack} />
       <div className="compare-scroll">
-        <div className="compare-intro"><span className="eyebrow">SIDE BY SIDE</span><h1>Which story fits?</h1><p>Compared using Jamie’s current sensitivity settings.</p></div>
-        <div className="compare-books">
-          <div><span className="compare-cover c-one">CW</span><strong>Charlotte’s Web</strong><small>E. B. White</small></div>
-          <div><span className="compare-cover c-two">WR</span><strong>The Wild Robot</strong><small>Peter Brown</small></div>
-          <div><span className="compare-cover c-three">TG</span><strong>The Giver</strong><small>Lois Lowry</small></div>
-        </div>
-        <div className="comparison-table">
-          {rows.map((row) => <div className="comparison-row" key={row.label}><span>{row.label}</span><div>{row.values.map((value, index) => <strong className={value === "None" || value === "93" ? "best" : ""} key={`${value}-${index}`}>{value}</strong>)}</div></div>)}
-        </div>
-        <div className="comparison-pick"><Icon name="sparkle" /><p><strong>Closest match: The Wild Robot</strong>It has the fewest enabled flags for Jamie’s profile.</p></div>
-        <button className="add-compare" onClick={onScan}><span>+</span>Add another book</button>
+        <div className="compare-intro"><span className="eyebrow">SIDE BY SIDE</span><h1>Which story fits?</h1><p>{entries.length >= 2 ? `Compared using ${profile.name === "Guest" ? "your one-time" : `${profile.name}’s`} content preferences.` : `Add ${entries.length ? "one more book" : "two or three books"} to compare them for ${reader}.`}</p></div>
+        {entries.length > 0 && <div className="compare-books" style={columns}>
+          {entries.map((entry) => <div key={entry.key}>
+            <button className="compare-remove" onClick={() => remove(entry.key)} aria-label={`Remove ${entry.book.title}`}>×</button>
+            <button className="compare-open" onClick={() => onOpen(entry)}>
+              <span className={`compare-cover ${entry.book.coverUrl ? "has-image" : `c-${["one", "two", "three"][coverTones.indexOf(coverTone(entry.key))]}`}`}>{entry.book.coverUrl ? <img src={entry.book.coverUrl} alt="" /> : entry.book.title.split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase()}</span>
+              <strong>{entry.book.title}</strong><small>{entry.book.authors[0] || "Unknown author"}</small>
+            </button>
+          </div>)}
+        </div>}
+        {entries.length >= 2 && <>
+          <div className="comparison-table">
+            {[scoreRow, ageRow, ...categoryRows].map((row) => <div className="comparison-row" key={row.label}><span>{row.label}</span><div style={columns}>{row.values.map((value, index) => <strong className={[row.best.includes(index) ? "best" : "", row.flagged[index] ? "flagged" : ""].join(" ").trim()} key={index}>{value}</strong>)}</div></div>)}
+          </div>
+          <p className="compare-legend"><span className="legend-best">Green</span> = least of this in the group · <span className="legend-flag">underlined</span> = reaches {reader}’s flag setting</p>
+          <div className="comparison-pick"><Icon name="sparkle" /><p>{leaders.length === 1
+            ? <><strong>Closest match: {leaders[0].book.title}</strong>It has the highest fit score ({topScore}/100) for {reader}’s content preferences.</>
+            : <><strong>It’s a tie</strong>{leaders.map((entry) => entry.book.title).join(" and ")} have the same fit score ({topScore}/100). Open each one to read the details.</>}</p></div>
+        </>}
+        {entries.length < MAX_COMPARE && (picking ? <div className="compare-picker">
+          <span className="eyebrow">FROM YOUR HISTORY</span>
+          {others.length ? others.slice(0, 10).map((entry) => <button key={entry.key} onClick={() => add(entry.key)}><strong>{entry.book.title}</strong><small>{entry.book.authors[0] || "Unknown author"}</small><span>Add</span></button>)
+            : <p>No other books in your history yet.</p>}
+          <button className="compare-picker-scan" onClick={onScan}><Icon name="scan" size={16} /> Scan or search a new book</button>
+        </div> : <button className="add-compare" onClick={() => (others.length ? setPicking(true) : onScan())}><span>+</span>Add {entries.length ? "another" : "a"} book</button>)}
+        {entries.length >= MAX_COMPARE && <p className="compare-full">Three books is the most you can compare. Remove one to add another.</p>}
       </div>
     </main>
   );
@@ -1199,6 +1286,22 @@ export default function App() {
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [loadingStep, setLoadingStep] = useState(0);
   const [returnScreen, setReturnScreen] = useState<Screen>("home");
+  const [resultsBack, setResultsBack] = useState<Screen>("home");
+  const [compareBack, setCompareBack] = useState<Screen>("results");
+
+  // A saved result opens straight away: no lookup and no new analysis.
+  const openSaved = (entry: HistoryEntry, from: Screen) => {
+    setBook(entry.book);
+    setAnalysis(entry.analysis);
+    setAnalysisError(null);
+    setResultsBack(from);
+    setScreen("results");
+  };
+  const openCompare = (from: Screen) => {
+    if (from === "results" && book && analysis) addToCompare(entryKey(book));
+    setCompareBack(from);
+    setScreen("compare");
+  };
 
   // The lookup + analysis for the current query. It starts as soon as the query is
   // known (even while a guest is still on the setup screen); the loading screen
@@ -1270,10 +1373,16 @@ export default function App() {
       setBook(outcome.book);
       setAnalysis(outcome.analysis);
       setAnalysisError(outcome.error);
+      if (outcome.analysis) {
+        saveToHistory(outcome.book, outcome.analysis);
+        // Books scanned in the bookstore camera collect in the compare tray.
+        if (returnScreen === "bookstore") addToCompare(entryKey(outcome.book));
+      }
+      setResultsBack(returnScreen);
       setScreen("results");
     });
     return () => { cancelled = true; };
-  }, [screen, pendingQuery]);
+  }, [screen, pendingQuery, returnScreen]);
 
   const retryAnalysis = () => {
     if (!book) return;
@@ -1302,8 +1411,8 @@ export default function App() {
         {screen === "home" && <><Home onSearch={startBookAnalysis} onProfile={() => setScreen("settings")} onBookstore={() => setScreen("bookstore")} onLogin={() => setScreen("login")} onSignup={() => setScreen("signup")} /><TabBar active="home" navigate={setScreen} /></>}
         {screen === "guestSetup" && <GuestSetup onBack={() => setScreen("home")} onContinue={() => setScreen("loading")} />}
         {screen === "loading" && <Loading step={loadingStep} error={lookupError} onBack={() => { setLookupError(null); setScreen(returnScreen); }} />}
-        {screen === "results" && <Results book={book} analysis={analysis} analysisError={analysisError} onRetry={retryAnalysis} onBack={() => setScreen("home")} onScan={() => setScreen("bookstore")} onCompare={() => setScreen("compare")} onFlag={() => { setContactContext("review"); setScreen("contact"); }} />}
-        {screen === "history" && <History navigate={setScreen} />}
+        {screen === "results" && <Results book={book} analysis={analysis} analysisError={analysisError} onRetry={retryAnalysis} onBack={() => setScreen(resultsBack)} onScan={() => setScreen("bookstore")} onCompare={() => openCompare("results")} onFlag={() => { setContactContext("review"); setScreen("contact"); }} />}
+        {screen === "history" && <History navigate={setScreen} onOpen={(entry) => openSaved(entry, "history")} />}
         {screen === "settings" && <SettingsOverview navigate={setScreen} addProfile={() => { setEditingProfileId(null); setScreen("profile"); }} editProfile={(id) => { setEditingProfileId(id); setScreen("profile"); }} onLogin={() => setScreen("login")} onSignup={() => setScreen("signup")} onSignOut={signOut} />}
         {screen === "profile" && <ProfileEditor navigate={setScreen} editId={editingProfileId} />}
         {screen === "accessibility" && <AccessibilitySettings onBack={() => setScreen("settings")} />}
@@ -1313,8 +1422,8 @@ export default function App() {
         {screen === "contact" && <ContactPage context={contactContext} onBack={() => setScreen(contactContext === "review" ? "sources" : "privacy")} />}
         {screen === "login" && <AuthScreen mode="login" onBack={() => setScreen("settings")} onSwitch={() => setScreen("signup")} onComplete={() => setScreen("settings")} />}
         {screen === "signup" && <AuthScreen mode="signup" onBack={() => setScreen("settings")} onSwitch={() => setScreen("login")} onComplete={() => setScreen("settings")} />}
-        {screen === "bookstore" && <BookstoreMode onBack={() => setScreen("home")} onResults={() => (book ? setScreen("results") : startBookAnalysis())} onCompare={() => setScreen("compare")} onFound={startBookAnalysis} />}
-        {screen === "compare" && <Compare onBack={() => setScreen("results")} onScan={() => setScreen("bookstore")} />}
+        {screen === "bookstore" && <BookstoreMode onBack={() => setScreen("home")} onResults={() => (book ? setScreen("results") : startBookAnalysis())} onCompare={() => openCompare("bookstore")} onFound={startBookAnalysis} />}
+        {screen === "compare" && <Compare onBack={() => setScreen(compareBack)} onScan={() => setScreen("bookstore")} onOpen={(entry) => openSaved(entry, "compare")} />}
       </div>
     </div>
   );
