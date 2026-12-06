@@ -24,7 +24,7 @@ export default defineConfig(({ mode }) => {
             display: "standalone",
             orientation: "portrait",
             background_color: "#FDF6EC", // cream, matching the logo, for the launch screen
-            theme_color: "#1C7A6E",
+            theme_color: "#FDF8F1",
             lang: "en",
             icons: [
               { src: "icon-192.png", sizes: "192x192", type: "image/png" },

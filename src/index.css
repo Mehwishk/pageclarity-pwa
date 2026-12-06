@@ -17,17 +17,17 @@
 /* ===== Brand tokens (colors, fonts) and app frame ===== */
 
 :root {
-  --teal: #1c7a6e;
-  --teal-light: #2a9d8f;
-  --sky: #2ab5cc;
+  --teal: #856743;
+  --teal-light: #a8875c;
+  --sky: #6f9a7b;
   --amber: #f5b940;
-  --navy: #0d1e28;
-  --ink: #111827;
-  --mid: #6b7280;
-  --rule: #e5eef2;
+  --navy: #3b2d1f;
+  --ink: #2b2118;
+  --mid: #776a5c;
+  --rule: #ede3d4;
   --bg: #ffffff;
   --surface: #ffffff;
-  --mint: #e8f5f3;
+  --mint: #f6eee2;
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
   --font-serif: "Lora", Georgia, serif;
   color-scheme: light;
@@ -152,7 +152,7 @@ body,
 }
 .tab-bar button.active {
   color: var(--teal);
-  background: #1c7a6e1a;
+  background: #8567431a;
 }
 .tab-bar button span {
   line-height: 1;
@@ -339,7 +339,7 @@ body,
 }
 .scan-stage {
   margin: 12px 16px;
-  background: #d6efeb;
+  background: #efe3d1;
   border-radius: 20px;
   padding: 20px 16px;
   display: flex;
@@ -358,7 +358,7 @@ body,
 .orbit {
   position: absolute;
   border-radius: 50%;
-  border: 1.5px solid rgba(28, 122, 110, 0.25);
+  border: 1.5px solid rgba(133, 103, 67, 0.25);
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
@@ -370,7 +370,7 @@ body,
 .orbit-two {
   width: 65px;
   height: 65px;
-  border-color: #1c7a6e26;
+  border-color: #85674326;
 }
 .standing-book {
   position: absolute;
@@ -390,7 +390,7 @@ body,
 .book-one {
   left: 14px;
   height: 56px;
-  background: #6cb4a8;
+  background: #b89b74;
 }
 .book-two {
   left: 37px;
@@ -466,7 +466,7 @@ body,
   justify-content: center;
   color: #fff;
   flex-shrink: 0;
-  box-shadow: 0 4px 12px #1c7a6e59;
+  box-shadow: 0 4px 12px #85674359;
   transition:
     background 0.15s,
     transform 0.1s;
@@ -586,7 +586,7 @@ body,
 }
 .book-chips button:hover {
   border-color: var(--teal);
-  box-shadow: 0 2px 8px #1c7a6e1f;
+  box-shadow: 0 2px 8px #8567431f;
 }
 .chip-cover {
   width: 44px;
@@ -602,7 +602,7 @@ body,
   flex-shrink: 0;
 }
 .chip-cover.wonder {
-  background: #1c7a6e;
+  background: #856743;
 }
 .chip-cover.giver {
   background: #2a5c8f;
@@ -730,7 +730,7 @@ body,
   background: #9ca3af;
 }
 .child-0 {
-  background: #1c7a6e;
+  background: #856743;
 }
 .child-1 {
   background: #2a5c8f;
@@ -1022,7 +1022,7 @@ body,
   right: 0;
   bottom: 0;
   left: 0;
-  background: linear-gradient(135deg, var(--navy) 0%, #1c4a5c 100%);
+  background: linear-gradient(135deg, var(--navy) 0%, #5e4730 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1042,7 +1042,7 @@ body,
   bottom: 20px;
   width: 90px;
   height: 125px;
-  background: linear-gradient(135deg, #1c7a6e, #0d4f47);
+  background: linear-gradient(135deg, #856743, #5e4730);
   border-radius: 4px 8px 8px 4px;
   display: flex;
   flex-direction: column;
@@ -2209,7 +2209,7 @@ body,
   right: 12px;
   bottom: 12px;
   left: 12px;
-  border: 2px solid rgba(28, 122, 110, 0.6);
+  border: 2px solid rgba(133, 103, 67, 0.6);
   border-radius: 12px;
 }
 .scanner-viewfinder svg {
@@ -2441,7 +2441,7 @@ body,
   justify-content: space-between;
   padding: 14px 16px;
   background: var(--mint);
-  border: 1px solid rgba(28, 122, 110, 0.2);
+  border: 1px solid rgba(133, 103, 67, 0.2);
   border-radius: 14px;
 }
 .saved-profile-strip strong {
@@ -2781,7 +2781,7 @@ body,
   background: var(--mint);
 }
 .profile-strip.active-strip {
-  background: #1c7a6e0a;
+  background: #8567430a;
 }
 .profile-strip-avatar {
   width: 36px;
@@ -3097,7 +3097,7 @@ body,
 .clarity-strip {
   margin: 12px 16px 0;
   background: var(--mint);
-  border: 1px solid rgba(28, 122, 110, 0.15);
+  border: 1px solid rgba(133, 103, 67, 0.15);
   border-radius: 14px;
   padding: 14px;
   display: flex;
@@ -3788,7 +3788,7 @@ body,
 }
 .camera-view {
   flex: 1;
-  background: #0d1e28;
+  background: #3b2d1f;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -3858,7 +3858,7 @@ body,
 .cover-scan-art {
   width: 110px;
   height: 150px;
-  background: linear-gradient(135deg, var(--teal) 0%, #0d4f47 100%);
+  background: linear-gradient(135deg, var(--teal) 0%, #5e4730 100%);
   border-radius: 4px 10px 10px 4px;
   display: flex;
   flex-direction: column;
@@ -3911,7 +3911,7 @@ body,
   position: absolute;
   width: 12px;
   height: 12px;
-  border-color: #1c7a6ecc;
+  border-color: #856743cc;
   border-style: solid;
 }
 .scan-reticle span:nth-child(1) {
@@ -4026,7 +4026,7 @@ body,
   height: 64px;
   border-radius: 50%;
   background: var(--teal);
-  border: 4px solid rgba(28, 122, 110, 0.2);
+  border: 4px solid rgba(133, 103, 67, 0.2);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -4072,7 +4072,7 @@ body,
     background: #fff;
   }
   30% {
-    background: #1c7a6e26;
+    background: #85674326;
   }
   to {
     background: var(--bg);
@@ -4120,10 +4120,10 @@ body,
   color: #fff;
 }
 .c-one {
-  background: linear-gradient(135deg, #1c7a6e, #0d4f47);
+  background: linear-gradient(135deg, #856743, #5e4730);
 }
 .c-two {
-  background: linear-gradient(135deg, #2ab5cc, #1a7a8e);
+  background: linear-gradient(135deg, #6f9a7b, #1a7a8e);
 }
 .c-three {
   background: linear-gradient(135deg, #5b6eab, #3a4578);
@@ -4272,7 +4272,7 @@ body,
 .guest-account-card {
   margin: 16px 16px 0;
   background: var(--mint);
-  border: 1px solid #c3e8e3;
+  border: 1px solid #e6d6bf;
   border-radius: 16px;
   padding: 20px;
   display: flex;
@@ -5041,9 +5041,9 @@ body,
   border-radius: 50%;
   background: currentColor;
 }
-.age-fit-fits { background: #2a9d8f59; color: #bff0e8; }
+.age-fit-fits { background: #a8875c59; color: #f3e6d2; }
 .age-fit-older { background: #f5b94040; color: #ffe2a3; }
-.age-fit-younger { background: #2ab5cc40; color: #c4f1f9; }
+.age-fit-younger { background: #6f9a7b40; color: #c4f1f9; }
 
 /* ===== Results: fit score (replaces the bare "40 PROFILE MATCH") ===== */
 .fit-strip {
@@ -5194,7 +5194,7 @@ body,
   padding: 8px 12px;
   border-radius: 20px;
   border: 1px solid #ffffff40;
-  background: #0d1e28b3;
+  background: #3b2d1fb3;
   color: #fff;
   font: inherit;
   font-size: 12px;
@@ -5228,7 +5228,7 @@ body,
   padding: 8px 12px;
   border-radius: 20px;
   border: 1px solid #ffffff40;
-  background: #0d1e28b3;
+  background: #3b2d1fb3;
   color: #fff;
   font-size: 12px;
   text-decoration: none;
@@ -5294,3 +5294,22 @@ body,
   width: auto;
   height: 14px;
 }
+
+/* ===== Warm palette matching the rabbit logo (brown #856743, cream #FDF6EC) =====
+   Status colors (green / amber / red for content levels) are unchanged on purpose. */
+:root {
+  --teal: #856743;        /* primary: logo brown (name kept so every rule picks it up) */
+  --teal-light: #a8875c;
+  --mint: #f6eee2;        /* light cream tint */
+  --ink: #2b2118;         /* warm near-black */
+  --mid: #776a5c;         /* warm gray */
+  --rule: #ede3d4;
+  --bg: #fdf8f1;          /* soft cream page background */
+  --surface: #ffffff;
+  --navy: #3b2d1f;        /* deep brown for dark cards */
+  --sky: #6f9a7b;         /* sage accent, like the grass in the logo */
+  --amber: #e3a63e;
+}
+
+/* Warm palette: leftover cool tones */
+html, body, #root, .app-shell { background: #2b2118; }
