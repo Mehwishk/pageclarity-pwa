@@ -17,7 +17,7 @@ Results are filtered through a **Profile Lens**: a parent sets up a child profil
 - **Fonts:** Google Fonts — Inter (sans) + Lora (serif)
 - **Styling:** Single `src/index.css` — no CSS framework, pure custom properties
 - **State:** React `useState` + `localStorage` for auth, profiles, accessibility prefs
-- **Backend:** Vercel serverless functions in `api/` (Claude API via `@anthropic-ai/sdk`). Everything else is still mocked (auth, history, compare)
+- **Backend:** Vercel serverless functions in `api/` (Claude API via `@anthropic-ai/sdk`). Auth is still mocked (localStorage only)
 - **Scanning:** `@zxing/browser` reads EAN-13 ISBN barcodes from the camera
 - **Dev:** `npm run dev` → localhost:5173 (UI only; `/api` needs `vercel dev`) | **Build:** `npm run build`
 
@@ -125,7 +125,8 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
 
 .results-screen .clarity-strip .spectrum .spectrum-tile .flag-sheet .profile-sheet
 
-**history** List of previously scanned books. Tab bar at bottom.
+**history** Books analyzed on this device (src/history.ts), with fit score/verdict for the active profile. Opening one reuses
+the saved analysis (no API call). Empty state with a scan button. Tab bar at bottom.
 
 .history-screen .history-list .history-card
 
@@ -161,11 +162,13 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
 
 .auth-screen .auth-top .auth-body .auth-field .auth-trust .auth-switch
 
-**bookstore ✓** Live camera scanner: ISBN barcodes scan automatically; cover mode sends a photo to /api/identify-cover. Falls back to typed ISBN when there is no camera. Scan tray and compare are still demo data.
+**bookstore ✓** Live camera scanner: ISBN barcodes scan automatically; cover mode sends a photo to /api/identify-cover. Falls back to typed ISBN when there is no camera. Books analyzed from here are added to the compare tray, which the scan tray shows.
 
 .bookstore-screen .camera-header .camera-mode-switch .camera-view .shutter-row .scan-tray
 
-**compare ✓** Side-by-side table for 3 books. Covers, comparison rows, best-match pick, add-book button.
+**compare ✓** Side-by-side table for up to 3 real books from the compare tray (added from Results, History picker or the camera).
+Rows: fit score, age range, 6 categories; green = least in the group, underlined = reaches the profile's flag level.
+Module helpers `readActiveProfile`, `readFlagSettings`, `fitFor` in App.tsx compute the same fit score as Results.
 
 .compare-screen .compare-books .comparison-table .comparison-row .comparison-pick
 
@@ -177,9 +180,9 @@ startBookAnalysisIf no account OR guest mode → guestSetup, else → loading (2
 
 guestSetupPick age + sensitivities → sessionStorage → loading → results
 
-resultsDisplays Charlotte's Web (hardcoded demo). "Scan Another" → startBookAnalysis. "Compare" → compare screen. Flag → contact screen.
+resultsShows the analyzed book (saved to History), or the Charlotte's Web demo with no query. "Compare" adds the book to the tray → compare screen. Flag → contact screen.
 
-bookstoreCamera view + shutter (flash animation, scanned count +1). "Open last result" → startBookAnalysis. "Compare tray" → compare.
+bookstoreCamera view + shutter. "Open last result" → results. "Compare tray" → compare.
 
 settingsGuest → CTA to sign up/in. Logged-in → child profiles, menu to sub-screens. Sign out clears auth, goes home.
 
@@ -195,7 +198,8 @@ pageclarity-account         JSON: { name, email }
 pageclarity-profiles        JSON array: [{ id, name, age, values, sensitivities }]
 pageclarity-active-profile  String number (profile id, "0" = guest)
 pageclarity-accessibility   JSON: { largeText, reducedMotion, highContrast, screenReader }
-pageclarity-history         (reserved, not yet written)
+pageclarity-history         JSON array (newest first, max 50): [{ key, book, analysis, savedAt }]  <- src/history.ts
+pageclarity-compare         JSON array of history keys in the compare tray (max 3)
 
 sessionStorage:
 pageclarity-guest-context   JSON: { age, categories[], sensitivities }  ← guest one-time setup
@@ -242,25 +246,25 @@ shown to parents as "LGBTQ+ Themes". Keep all user-facing wording neutral and re
 
 **history** — CSS fixed
 
-**guestSetup** — not audited
+**guestSetup** — audited, OK
 
-**loading** — not audited
+**loading** — audited, OK
 
-**profile (ProfileEditor)** — not audited
+**profile (ProfileEditor)** — audited, OK
 
-**accessibility** — not audited
+**accessibility** — CSS fixed
 
-**privacy** — not audited
+**privacy** — CSS fixed
 
-**sources** — not audited
+**sources** — CSS fixed
 
-**contact** — not audited
+**contact** — CSS fixed
 
 ## Pending / Roadmap
 
-- Audit remaining screens for CSS class-name mismatches (same fix pattern above)
-- ~~Google Books API~~ and ~~Claude API analysis~~ — done (see Scan & Analysis Pipeline)
-- Save real results to History (`pageclarity-history`) and the compare tray
+- ~~CSS audit of all screens~~, ~~Google Books API~~, ~~Claude API analysis~~, ~~real History and compare tray~~ — done
+- **Privacy policy:** `public/pageclarity-privacy-policy.pdf` does not exist yet (the Privacy Policy screen loads it). Needs a real policy.
+- Contact form (ContactPage) and contact sheet don't send anywhere yet; they only show a confirmation
 - Turn on the Turnstile keys before public launch (see .env.example); per-IP rate limiting is still open
 - ~~Supabase result caching~~ — done. Still to do with Supabase: real auth, sync profiles across devices
 - COPPA compliance audit — no child PII collected or stored server-side

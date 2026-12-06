@@ -972,7 +972,7 @@ function ContactPage({ onBack, context }: { onBack: () => void; context: "review
             <label className="auth-field"><span>Concern or question</span><textarea required placeholder={context === "review" ? "Book title and what we should review..." : "Tell us how we can help..."} /></label>
             <PrimaryButton>{context === "review" ? "Submit for Review" : "Send Message"}</PrimaryButton>
           </form>
-        </> : <div className="contact-page-success" aria-live="polite"><div className="success-mark"><Icon name="check" size={26} /></div><span className="eyebrow">MESSAGE RECEIVED</span><h1>Thanks for helping us improve.</h1><p>Our team will review the book information and your concern.</p><PrimaryButton onClick={onBack}>Back to Methodology</PrimaryButton></div>}
+        </> : <div className="contact-page-success" aria-live="polite"><div className="success-mark"><Icon name="check" size={26} /></div><span className="eyebrow">MESSAGE RECEIVED</span><h1>Thanks for helping us improve.</h1><p>Our team will review the book information and your concern.</p><PrimaryButton onClick={onBack}>{context === "review" ? "Back to Methodology" : "Back to Privacy"}</PrimaryButton></div>}
       </div>
     </main>
   );
