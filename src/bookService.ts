@@ -202,9 +202,9 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 
 // ----- Per-phone allowance (testing phase) -----
 // Each phone may trigger this many analyses of books nobody has checked before per month,
-// about $5 of AI at roughly $0.08 each. Books already in the library don't count and always load.
+// at most about $2 of AI at roughly $0.05-0.10 each. Books already in the library don't count and always load.
 // Counted on the phone only, so clearing the browser resets it; real per-account limits need sign-in.
-export const MONTHLY_NEW_BOOK_LIMIT = 60;
+export const MONTHLY_NEW_BOOK_LIMIT = 20;
 const USAGE_KEY = "pageclarity-usage";
 const thisMonth = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`; };
 
