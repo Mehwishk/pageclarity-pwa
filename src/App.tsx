@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser";
 import { BarcodeFormat, DecodeHintType } from "@zxing/library";
 import { getHumanToken, prepareHumanToken } from "./turnstile";
-import { analyzeBook, searchBooks, cleanIsbn, identifyCover, isIsbn, lookupBook, type Analysis, type Book, reportAnalysis, type ReportReason, getSubjectTags, findTagMismatches, type TagMismatch } from "./bookService";
+import { analyzeBook, getMonthlyUsage, searchBooks, cleanIsbn, identifyCover, isIsbn, lookupBook, type Analysis, type Book, reportAnalysis, type ReportReason, getSubjectTags, findTagMismatches, type TagMismatch } from "./bookService";
 import { addToCompare, clearHistory, entryKey, getCompareEntries, getHistory, MAX_COMPARE, removeFromCompare, savedLabel, saveToHistory, type HistoryEntry } from "./history";
 import logoBadge from "./assets/pageclarity-badge.svg";
 import logoWordmark from "./assets/pageclarity-wordmark.svg";
@@ -607,6 +607,7 @@ function History({ navigate, onOpen }: { navigate: (screen: Screen) => void; onO
           </button>;
         })}
         <p className="history-note">Saved only on this phone. You can delete it in Settings → Privacy.</p>
+        {(() => { const usage = getMonthlyUsage(); return <p className="history-note usage-note">New books checked this month: {usage.newBooks} of {usage.limit}. Books other parents already checked don’t count.</p>; })()}
       </div>}
       <TabBar active="history" navigate={navigate} />
     </main>

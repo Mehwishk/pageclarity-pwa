@@ -200,9 +200,45 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   return data as T;
 }
 
-export function analyzeBook(book: Book, humanToken?: string | null): Promise<Analysis> {
+// ----- Per-phone allowance (testing phase) -----
+// Each phone may trigger this many analyses of books nobody has checked before per month,
+// about $5 of AI at roughly $0.08 each. Books already in the library don't count and always load.
+// Counted on the phone only, so clearing the browser resets it; real per-account limits need sign-in.
+export const MONTHLY_NEW_BOOK_LIMIT = 60;
+const USAGE_KEY = "pageclarity-usage";
+const thisMonth = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`; };
+
+/** New-book analyses this phone has triggered this month. */
+export function getMonthlyUsage(): { newBooks: number; limit: number } {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(USAGE_KEY) || "null");
+    return { newBooks: saved?.month === thisMonth() ? Number(saved.newBooks) || 0 : 0, limit: MONTHLY_NEW_BOOK_LIMIT };
+  } catch {
+    return { newBooks: 0, limit: MONTHLY_NEW_BOOK_LIMIT };
+  }
+}
+function countNewBook() {
+  try {
+    window.localStorage.setItem(USAGE_KEY, JSON.stringify({ month: thisMonth(), newBooks: getMonthlyUsage().newBooks + 1 }));
+  } catch {
+    // Storage blocked: the server's daily limit still applies.
+  }
+}
+
+export async function analyzeBook(book: Book, humanToken?: string | null): Promise<Analysis> {
   const { coverUrl: _cover, categories: _categories, ...details } = book;
-  return postJson<Analysis>("/api/analyze", { ...details, humanToken: humanToken || undefined });
+  const usage = getMonthlyUsage();
+  // Over the allowance: ask only for a saved result (the server won't start a new analysis).
+  const savedOnly = usage.newBooks >= usage.limit;
+  const response = await fetch(`${API_BASE}/api/analyze`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...details, humanToken: humanToken || undefined, savedOnly: savedOnly || undefined }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data?.error || "The analysis service isn't reachable.");
+  if (response.headers.get("X-PageClarity-Cache") === "miss") countNewBook();
+  return data as Analysis;
 }
 
 export function identifyCover(jpegBase64: string, humanToken?: string | null): Promise<{ found: boolean; title: string; author: string }> {

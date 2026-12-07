@@ -28,6 +28,12 @@ export async function POST(request: Request): Promise<Response> {
   const cached = await getCachedAnalysis(key);
   if (cached) return Response.json(cached, { headers: { "X-PageClarity-Cache": "hit" } });
 
+  // The phone has used its monthly allowance of new books (testing limit, counted on the phone):
+  // books already in the library above are still served, new ones are not analyzed.
+  if ((body as { savedOnly?: unknown }).savedOnly === true) {
+    return Response.json({ code: "phone_limit", error: "You’ve checked this month’s limit of new books on this phone. Books other parents have already checked still work, and your limit resets next month." }, { status: 429 });
+  }
+
   // Only new books cost money, so only they need the human check and the daily ceiling.
   const humanToken = (body as { humanToken?: unknown }).humanToken;
   if (!(await verifyHuman(typeof humanToken === "string" ? humanToken : undefined))) {

@@ -5465,3 +5465,7 @@ html, body, #root, .app-shell { background: #2b2118; }
 @keyframes choosePulse { 50% { opacity: 0.5; } }
 .reduced-motion .choose-loading b { animation: none; }
 .choose-anyway { align-self: center; background: none; border: 0; padding: 6px; font: 600 13.5px var(--font-sans); color: var(--teal); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Per-phone monthly allowance line under History */
+.history-list .history-note { margin-bottom: 0; }
+.history-list .usage-note { margin: 2px 4px 100px; }

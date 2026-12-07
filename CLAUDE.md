@@ -87,6 +87,9 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
 - **Human check (Cloudflare Turnstile, `src/turnstile.ts`, `api/_lib/turnstile.ts`):** new-book analysis (cache misses only),
   cover reading and reports need a token. Off when `VITE_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` are unset.
   `/api/analyze` also stops new analyses after `DAILY_NEW_BOOK_LIMIT` (default 300) live analyses in 24 h.
+- **Per-phone allowance (testing phase):** `MONTHLY_NEW_BOOK_LIMIT` (60, about $5 of AI) in src/bookService.ts. The phone counts
+  cache misses (`X-PageClarity-Cache: miss`) in localStorage `pageclarity-usage`; over the limit it sends `savedOnly: true` and
+  /api/analyze serves saved books only (429 `phone_limit` otherwise). Clearing the browser resets it; real limits need accounts.
 - **Wording check:** `npm run audit-wording [-- --redo]` (GitHub Actions: "Check saved wording") lists saved analyses with
   outdated or judgmental wording; `--redo` deletes them so they are analyzed again. No AI calls.
 - Env vars (see `.env.example`): `ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (all server only), optional `VITE_GOOGLE_BOOKS_KEY`, optional `VITE_API_BASE`, optional `VITE_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`.
@@ -205,6 +208,7 @@ pageclarity-active-profile  String number (profile id, "0" = guest)
 pageclarity-accessibility   JSON: { largeText, reducedMotion, highContrast, screenReader }
 pageclarity-history         JSON array (newest first, max 50): [{ key, book, analysis, savedAt }]  <- src/history.ts
 pageclarity-compare         JSON array of history keys in the compare tray (max 3)
+pageclarity-usage           JSON: { month: "YYYY-MM", newBooks }  <- per-phone monthly allowance
 
 sessionStorage:
 pageclarity-guest-context   JSON: { age, categories[], sensitivities }  ← guest one-time setup
