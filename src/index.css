@@ -5439,3 +5439,29 @@ html, body, #root, .app-shell { background: #2b2118; }
 
 /* ----- Guest setup: even flag buttons ----- */
 .guest-setup-screen .sensitivity-control > div:last-child { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+
+/* ===== "Which book?" picker ===== */
+.choose-scroll { flex: 1; overflow-y: auto; padding: 8px 16px 32px; display: flex; flex-direction: column; gap: 14px; }
+.choose-intro { padding: 14px 4px 0; display: flex; flex-direction: column; gap: 6px; }
+.choose-intro .eyebrow { overflow-wrap: anywhere; }
+.choose-intro h1 { font-family: var(--font-serif); font-size: 24px; line-height: 1.2; font-weight: 700; color: var(--ink); }
+.choose-intro p { font-size: 14px; line-height: 1.5; color: var(--mid); }
+.choose-list, .choose-loading { display: flex; flex-direction: column; gap: 10px; }
+.choose-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 14px 10px 10px; background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; text-align: left; cursor: pointer; font-family: var(--font-sans); color: var(--ink); }
+.choose-card:hover { border-color: var(--teal-light); }
+.choose-card > svg { color: var(--mid); flex-shrink: 0; }
+.choose-cover { width: 48px; height: 70px; flex-shrink: 0; border-radius: 4px 7px 7px 4px; overflow: hidden; display: grid; place-items: center; color: #fff; background: var(--teal); box-shadow: inset -3px 0 0 #00000026, 0 1px 3px rgba(43, 33, 24, 0.18); }
+.choose-cover.cw { background: #c8956b; } .choose-cover.wr { background: #5b8a5c; } .choose-cover.tg { background: #2a5c8f; }
+.choose-cover.has-image { background: var(--mint); }
+.choose-cover img { width: 100%; height: 100%; object-fit: cover; }
+.choose-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.choose-copy strong { font-size: 14.5px; font-weight: 600; line-height: 1.3; }
+.choose-copy small { font-size: 12.5px; color: var(--mid); }
+.choose-loading > div { display: flex; align-items: center; gap: 14px; padding: 10px; background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; }
+.choose-loading i { width: 48px; height: 70px; border-radius: 6px; background: var(--mint); }
+.choose-loading span { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.choose-loading b { display: block; height: 11px; border-radius: 6px; background: var(--mint); width: 80%; animation: choosePulse 1.2s ease-in-out infinite; }
+.choose-loading b + b { width: 50%; }
+@keyframes choosePulse { 50% { opacity: 0.5; } }
+.reduced-motion .choose-loading b { animation: none; }
+.choose-anyway { align-self: center; background: none; border: 0; padding: 6px; font: 600 13.5px var(--font-sans); color: var(--teal); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }

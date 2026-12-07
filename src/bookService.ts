@@ -64,7 +64,7 @@ function fromGoogle(item: GoogleVolume): Book | null {
     year: info.publishedDate?.slice(0, 4),
     publisher: info.publisher,
     description: info.description?.replace(/<[^>]+>/g, "").slice(0, 4000),
-    coverUrl: https(info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail),
+    coverUrl: https(info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail)?.replace("&edge=curl", ""),
     categories: info.categories,
   };
 }
@@ -106,6 +106,74 @@ async function searchOpenLibrary(query: string): Promise<Book | null> {
     year: doc.first_publish_year ? String(doc.first_publish_year) : undefined,
     coverUrl: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : undefined,
   };
+}
+
+// Box sets, study guides and other companion items that aren't the book itself.
+const NOT_A_BOOK = /box(ed)? set|\(series\)|\bseries\b.*\d\s*-\s*\d|\bbooks? \d+\s*(-|–|to)\s*\d+|collection|boxset|summary|study guide|quartet|trilogy|omnibus|sparknotes|cliffsnotes|poster|calendar|coloring|colouring|coloriage|trivia|quiz|unofficial|cookbook|workbook|annual \d{4}/i;
+const normalTitle = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const normalAuthor = (name = "") => name.toLowerCase().replace(/[^a-z]/g, "");
+
+type OpenLibraryWork = { title?: string; author_name?: string[]; first_publish_year?: number; cover_i?: number; edition_count?: number };
+
+/**
+ * Books matching a typed title, for the "Which book?" picker. Uses Open Library's
+ * work records, so each book appears once with its best-known cover (not a random
+ * edition's), then Google Books if Open Library is unavailable. Throws when neither answers. Books by the main
+ * author come first in publication order, so a series reads 1, 2, 3...
+ */
+export async function searchBooks(query: string, limit = 10): Promise<Book[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  let books: (Book & { editions: number })[] = [];
+  let reachedCatalog = false;
+  const openLibrary = `https://openlibrary.org/search.json?q=${encodeURIComponent(trimmed)}&limit=30&lang=en&fields=title,author_name,first_publish_year,cover_i,edition_count`;
+  try {
+    const data = await getJson(openLibrary).catch(() => getJson(openLibrary)); // one retry
+    reachedCatalog = true;
+    books = ((data.docs || []) as OpenLibraryWork[])
+      .filter((doc) => doc.title && doc.author_name?.length)
+      .map((doc) => ({
+        title: doc.title!,
+        authors: doc.author_name!.slice(0, 3),
+        year: doc.first_publish_year ? String(doc.first_publish_year) : undefined,
+        coverUrl: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : undefined,
+        editions: doc.edition_count || 1,
+      }));
+  } catch {
+    // Open Library unavailable: use Google Books below.
+  }
+  if (!books.length) {
+    try {
+      const data = await getJson(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(trimmed)}&maxResults=20&printType=books&langRestrict=en&country=US${GOOGLE_BOOKS_KEY ? `&key=${GOOGLE_BOOKS_KEY}` : ""}`);
+      reachedCatalog = true;
+      books = ((data.items || []) as GoogleVolume[]).map(fromGoogle).filter((book): book is Book => Boolean(book?.authors.length)).map((book) => ({ ...book, editions: 1 }));
+    } catch {
+      // Google unavailable too.
+    }
+  }
+  // Neither catalog answered: let the caller fall back to a direct lookup instead of saying "no match".
+  if (!reachedCatalog) throw new Error("Book catalogs unreachable");
+  // Drop companion items, and one-off records when there are well-known books to show.
+  let candidates = books.filter((book) => !NOT_A_BOOK.test(book.title));
+  const mostEditions = Math.max(0, ...candidates.map((book) => book.editions));
+  // Well-known books have many editions; one-offs (posters, music scores, fan guides) have few.
+  const minimumEditions = Math.max(1, Math.min(20, Math.round(mostEditions * 0.05)));
+  candidates = candidates.filter((book) => book.editions >= minimumEditions);
+  // One entry per title and author.
+  const seen = new Set<string>();
+  candidates = candidates.filter((book) => {
+    const key = `${normalTitle(book.title)}|${normalAuthor(book.authors[0])}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, limit);
+  const mainAuthor = normalAuthor(candidates[0]?.authors[0]);
+  const byYear = (a: Book, b: Book) => Number(a.year || 9999) - Number(b.year || 9999);
+  const sorted = [
+    ...candidates.filter((book) => normalAuthor(book.authors[0]) === mainAuthor).sort(byYear),
+    ...candidates.filter((book) => normalAuthor(book.authors[0]) !== mainAuthor),
+  ];
+  return sorted.map(({ editions: _editions, ...book }) => book);
 }
 
 /** Finds a book by ISBN or by "title author" text. Returns null when nothing matches. */

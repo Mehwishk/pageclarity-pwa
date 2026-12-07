@@ -15,6 +15,8 @@ export default defineConfig(({ mode }) => {
         VitePWA({
           registerType: "autoUpdate",
           includeAssets: ["apple-touch-icon.png", "icon-192.png", "icon-512.png", "favicon.svg"],
+          // The privacy policy is its own page, not part of the app shell.
+          workbox: { navigateFallbackDenylist: [/^\/privacy-policy\.html$/] },
           manifest: {
             name: "PageClarity",
             short_name: "PageClarity",

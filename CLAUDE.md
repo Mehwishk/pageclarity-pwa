@@ -8,7 +8,9 @@ What this app does, how it works, and how to continue building it
 
 Results are filtered through a **Profile Lens**: a parent sets up a child profile with age range and a content preset (Detailed / Selective / Custom). The same book analysis is always the same facts — only which flags get *emphasized* changes per profile. A parent can also scan without an account in guest mode with a one-time setup.
 
-**Target users:** Religious / values-conscious parents, elementary/middle school age children. App must be COPPA-compliant (no child data collected).
+**Target users:** Parents and guardians (adults) choosing books for elementary/middle school age children. The app is for
+parents, not directed to children. Child data (profile name, age range, preferences) stays on the device and is never sent
+to the server. The privacy policy is `public/privacy-policy.html` (shown in the Privacy Policy screen); update it when data handling changes.
 
 ## Tech Stack
 
@@ -49,8 +51,11 @@ Repo: github.com/Mehwishk/pageclarity-pwa (branch: main)
 ## Scan & Analysis Pipeline
 
 ```
-Home search / shelf chips / camera ISBN / manual ISBN / cover photo
-  -> App.startBookAnalysis(query)          query = ISBN or "title author"; no query = Charlotte's Web demo
+Home search (typed title) -> "choose" screen (BookChooser): searchBooks() lists matching books (Open Library works:
+  one entry per book with its main cover, series in reading order; Google fallback; box sets/guides filtered out).
+  One match is picked automatically; if no catalog answers it falls back to a direct lookup. Typed ISBNs skip it.
+Home search pick / shelf chips / camera ISBN / manual ISBN / cover photo
+  -> App.startBookAnalysis(query, chosenBook?)   chosenBook skips lookupBook          query = ISBN or "title author"; no query = Charlotte's Web demo
   -> guestSetup (guests only) -> loading
   -> lookupBook(query)                     src/bookService.ts: Google Books, then Open Library
   -> analyzeBook(book) -> POST /api/analyze   api/analyze.ts: Claude, structured JSON output
@@ -146,7 +151,7 @@ the saved analysis (no API call). Empty state with a scan button. Tab bar at bot
 
 .privacy-screen .privacy-scroll .data-actions .never-sell
 
-**privacyPolicy** Iframe loading PDF. Header + back button.
+**privacyPolicy** Iframe loading public/privacy-policy.html. Header + back button.
 
 .policy-screen .policy-document
 
@@ -263,8 +268,10 @@ shown to parents as "LGBTQ+ Themes". Keep all user-facing wording neutral and re
 ## Pending / Roadmap
 
 - ~~CSS audit of all screens~~, ~~Google Books API~~, ~~Claude API analysis~~, ~~real History and compare tray~~ — done
-- **Privacy policy:** `public/pageclarity-privacy-policy.pdf` does not exist yet (the Privacy Policy screen loads it). Needs a real policy.
-- Contact form (ContactPage) and contact sheet don't send anywhere yet; they only show a confirmation
+- **Privacy policy:** draft in `public/privacy-policy.html`. Fill in the operator name and contact email (highlighted
+  placeholders), have it reviewed, and keep it in sync with what the app sends.
+- **Later:** make the contact form (ContactPage) and contact sheet actually send messages (e.g. Supabase table or email);
+  today they only show a confirmation
 - Turn on the Turnstile keys before public launch (see .env.example); per-IP rate limiting is still open
 - ~~Supabase result caching~~ — done. Still to do with Supabase: real auth, sync profiles across devices
 - COPPA compliance audit — no child PII collected or stored server-side

@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser";
 import { BarcodeFormat, DecodeHintType } from "@zxing/library";
 import { getHumanToken, prepareHumanToken } from "./turnstile";
-import { analyzeBook, cleanIsbn, identifyCover, isIsbn, lookupBook, type Analysis, type Book, reportAnalysis, type ReportReason, getSubjectTags, findTagMismatches, type TagMismatch } from "./bookService";
+import { analyzeBook, searchBooks, cleanIsbn, identifyCover, isIsbn, lookupBook, type Analysis, type Book, reportAnalysis, type ReportReason, getSubjectTags, findTagMismatches, type TagMismatch } from "./bookService";
 import { addToCompare, clearHistory, entryKey, getCompareEntries, getHistory, MAX_COMPARE, removeFromCompare, savedLabel, saveToHistory, type HistoryEntry } from "./history";
 import logoBadge from "./assets/pageclarity-badge.svg";
 import logoWordmark from "./assets/pageclarity-wordmark.svg";
 
-type Screen = "home" | "guestSetup" | "loading" | "results" | "history" | "settings" | "profile" | "accessibility" | "privacy" | "privacyPolicy" | "sources" | "contact" | "login" | "signup" | "bookstore" | "compare";
+type Screen = "home" | "choose" | "guestSetup" | "loading" | "results" | "history" | "settings" | "profile" | "accessibility" | "privacy" | "privacyPolicy" | "sources" | "contact" | "login" | "signup" | "bookstore" | "compare";
 // Content presets. Older saved profiles used "Conservative" (now Detailed) and "Moderate" (now Selective).
 const presetNames = ["Detailed", "Selective", "Custom"] as const;
 const presetDescriptions: Record<string, string> = {
@@ -107,11 +107,11 @@ const categories: { name: string; status: string; tone: string; icon: IconName; 
   { name: "Mature Themes", status: "Mild", tone: "mild", icon: "sparkle", presence: "Recurring", intensity: "Gentle", context: "The story includes mortality, grief, and accepting the natural cycle of life." },
 ];
 
-function Home({ onSearch, onProfile, onBookstore, onLogin, onSignup }: { onSearch: (query: string) => void; onProfile: () => void; onBookstore: () => void; onLogin: () => void; onSignup: () => void }) {
+function Home({ onSearch, onFind, onProfile, onBookstore, onLogin, onSignup }: { onSearch: (query: string) => void; onFind: (query: string) => void; onProfile: () => void; onBookstore: () => void; onLogin: () => void; onSignup: () => void }) {
   const [query, setQuery] = useState("");
   const submitSearch = (event?: FormEvent) => {
     event?.preventDefault();
-    if (query.trim()) onSearch(query.trim());
+    if (query.trim()) onFind(query.trim());
   };
   type ChildProfile = { id: number; name: string; age: string; values: string };
   const [profiles] = useState<ChildProfile[]>(() => {
@@ -891,8 +891,8 @@ function PrivacySettings({ onBack, onManageProfiles, onAccountDeleted, onContact
       <div className="privacy-scroll">
         <div className="privacy-intro"><span className="eyebrow">PRIVACY, MADE CLEAR</span><h1>Your data, your control.</h1><p>PageClarity stores only what’s needed to protect your family’s reading experience. Here’s exactly what we have and how to manage it.</p></div>
         <section className="privacy-explainer">
-          <div><span><Icon name="user" /></span><div><h2>What’s stored on your device</h2><p>Your child profiles, content settings, and scan history are saved locally on your device. This data never leaves your phone unless you’re signed into an account.</p></div></div>
-          <div><span><Icon name="scan" /></span><div><h2>What’s sent to our servers</h2><p>When you scan a book, we send the ISBN or title to look up content information. This lookup is not linked to your identity. Your account email and subscription status are stored securely.</p></div></div>
+          <div><span><Icon name="user" /></span><div><h2>What’s stored on your device</h2><p>Your account details, child profiles, content settings, and scan history are saved only on this device. They aren’t sent to our servers.</p></div></div>
+          <div><span><Icon name="scan" /></span><div><h2>What’s sent to our servers</h2><p>When you check a book, we send only the book’s details (title, author, ISBN) to look it up and describe its content. Nothing about you or your child is sent with it, and the lookup isn’t linked to your identity.</p></div></div>
         </section>
         <section className="never-sell"><Icon name="check" /><div><h2>We never sell your data.</h2><p>PageClarity does not share, sell, or monetize any information about you or your family.</p></div></section>
         <section className="data-actions">
@@ -921,8 +921,8 @@ function PrivacyPolicy({ onBack }: { onBack: () => void }) {
   return (
     <main className="screen policy-screen">
       <Header title="Privacy Policy" onBack={onBack} />
-      <div className="policy-meta"><div><span className="eyebrow">PAGECLARITY LLC</span><strong>Full Privacy Policy</strong><small>Last updated October 18, 2026</small></div><button onClick={() => window.open("/pageclarity-privacy-policy.pdf", "_blank")}><Icon name="share" size={16} /> Open</button></div>
-      <iframe className="policy-document" src="/pageclarity-privacy-policy.pdf#toolbar=0&navpanes=0" title="PageClarity Privacy Policy" />
+      <div className="policy-meta"><div><span className="eyebrow">PAGECLARITY</span><strong>Full Privacy Policy</strong><small>Effective December 6, 2026</small></div><button onClick={() => window.open(`${import.meta.env.BASE_URL}privacy-policy.html`, "_blank")}><Icon name="share" size={16} /> Open</button></div>
+      <iframe className="policy-document" src={`${import.meta.env.BASE_URL}privacy-policy.html`} title="PageClarity Privacy Policy" />
     </main>
   );
 }
@@ -1206,6 +1206,46 @@ function BookstoreMode({ onBack, onResults, onCompare, onFound }: { onBack: () =
   );
 }
 
+// "Which book?" A typed title can match several books (a series, or books with the same
+// name), so the parent picks the right one before anything is analyzed.
+function BookChooser({ query, onPick, onBack, onLookupAnyway }: { query: string; onPick: (book: Book) => void; onBack: () => void; onLookupAnyway: () => void }) {
+  const [results, setResults] = useState<Book[] | null>(null);
+  const [failedCovers, setFailedCovers] = useState<string[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    setResults(null);
+    searchBooks(query).then((books) => {
+      if (cancelled) return;
+      if (books.length === 1) onPick(books[0]);
+      else setResults(books);
+    }).catch(() => { if (!cancelled) onLookupAnyway(); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+  return (
+    <main className="screen choose-screen">
+      <Header title="Which book?" onBack={onBack} />
+      <div className="choose-scroll">
+        <div className="choose-intro"><span className="eyebrow">RESULTS FOR “{query.toUpperCase()}”</span><h1>{results === null ? "Finding books…" : results.length ? "Pick the book you mean." : "No books matched."}</h1>
+          <p>{results === null ? "Checking the library catalog." : results.length ? "Series are listed in reading order." : "Check the spelling, add the author’s name, or scan the ISBN barcode."}</p></div>
+        {results === null && <div className="choose-loading" aria-hidden="true">{[0, 1, 2, 3].map((index) => <div key={index}><i /><span><b /><b /></span></div>)}</div>}
+        {results && results.length > 0 && <div className="choose-list">
+          {results.map((book, index) => {
+            const key = `${book.title}|${book.authors[0]}|${index}`;
+            const showCover = book.coverUrl && !failedCovers.includes(key);
+            return <button key={key} className="choose-card" onClick={() => onPick(book)}>
+              <span className={`choose-cover ${showCover ? "has-image" : coverTone(book.title)}`}>{showCover ? <img src={book.coverUrl} alt="" loading="lazy" onError={() => setFailedCovers((current) => [...current, key])} /> : <Icon name="book" />}</span>
+              <span className="choose-copy"><strong>{book.title}</strong><small>{[book.authors.join(", "), book.year].filter(Boolean).join(" · ")}</small></span>
+              <Icon name="chevron" size={18} />
+            </button>;
+          })}
+        </div>}
+        {results !== null && <button className="choose-anyway" onClick={onLookupAnyway}>{results.length ? "Not listed? Look up my search as typed" : "Look up my search anyway"}</button>}
+      </div>
+    </main>
+  );
+}
+
 const statusOrder = ["None", "Mild", "Present", "Moderate", "Strong"];
 
 function Compare({ onBack, onScan, onOpen }: { onBack: () => void; onScan: () => void; onOpen: (entry: HistoryEntry) => void }) {
@@ -1288,6 +1328,13 @@ export default function App() {
   const [returnScreen, setReturnScreen] = useState<Screen>("home");
   const [resultsBack, setResultsBack] = useState<Screen>("home");
   const [compareBack, setCompareBack] = useState<Screen>("results");
+  const [chooseQuery, setChooseQuery] = useState("");
+  // Typed searches: an ISBN goes straight to the analysis; a title opens "Which book?".
+  const findBook = (query: string) => {
+    if (isIsbn(query)) { startBookAnalysis(query); return; }
+    setChooseQuery(query);
+    setScreen("choose");
+  };
 
   // A saved result opens straight away: no lookup and no new analysis.
   const openSaved = (entry: HistoryEntry, from: Screen) => {
@@ -1308,16 +1355,16 @@ export default function App() {
   // only waits for it to finish.
   const jobRef = useRef<{ id: number; promise: Promise<AnalysisOutcome> } | null>(null);
 
-  const runAnalysis = (query: string) => {
+  const runAnalysis = (query: string, chosen?: Book) => {
     const id = (jobRef.current?.id ?? 0) + 1;
     const isCurrent = () => jobRef.current?.id === id;
     setLoadingStep(0);
     const promise = (async (): Promise<AnalysisOutcome> => {
       // The human check runs alongside the book lookup, so it adds little or no waiting.
       const humanToken = getHumanToken();
-      let found: Book | null;
+      let found: Book | null = chosen ?? null;
       try {
-        found = await lookupBook(query);
+        if (!found) found = await lookupBook(query);
       } catch {
         return { kind: "lookupFailed", message: "The book catalog isn’t reachable. Check your connection and try again." };
       }
@@ -1333,10 +1380,10 @@ export default function App() {
   };
 
   // query: an ISBN or "title author". No query runs the built-in sample result.
-  const startBookAnalysis = (query?: string) => {
+  const startBookAnalysis = (query?: string, chosen?: Book) => {
     setPendingQuery(query ?? null);
     setLookupError(null);
-    if (query) runAnalysis(query); else jobRef.current = null;
+    if (query) runAnalysis(query, chosen); else jobRef.current = null;
     setReturnScreen(screen === "bookstore" ? "bookstore" : "home");
     try {
       const isAuthenticated = window.localStorage.getItem("pageclarity-authenticated") === "true";
@@ -1408,7 +1455,8 @@ export default function App() {
   return (
     <div className="app-shell">
       <div className="phone">
-        {screen === "home" && <><Home onSearch={startBookAnalysis} onProfile={() => setScreen("settings")} onBookstore={() => setScreen("bookstore")} onLogin={() => setScreen("login")} onSignup={() => setScreen("signup")} /><TabBar active="home" navigate={setScreen} /></>}
+        {screen === "home" && <><Home onSearch={startBookAnalysis} onFind={findBook} onProfile={() => setScreen("settings")} onBookstore={() => setScreen("bookstore")} onLogin={() => setScreen("login")} onSignup={() => setScreen("signup")} /><TabBar active="home" navigate={setScreen} /></>}
+        {screen === "choose" && <BookChooser query={chooseQuery} onBack={() => setScreen("home")} onPick={(picked) => startBookAnalysis(`${picked.title} ${picked.authors[0] || ""}`.trim(), picked)} onLookupAnyway={() => startBookAnalysis(chooseQuery)} />}
         {screen === "guestSetup" && <GuestSetup onBack={() => setScreen("home")} onContinue={() => setScreen("loading")} />}
         {screen === "loading" && <Loading step={loadingStep} error={lookupError} onBack={() => { setLookupError(null); setScreen(returnScreen); }} />}
         {screen === "results" && <Results book={book} analysis={analysis} analysisError={analysisError} onRetry={retryAnalysis} onBack={() => setScreen(resultsBack)} onScan={() => setScreen("bookstore")} onCompare={() => openCompare("results")} onFlag={() => { setContactContext("review"); setScreen("contact"); }} />}
