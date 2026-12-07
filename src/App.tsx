@@ -239,8 +239,23 @@ const loadingSteps = [
   { title: "Analyzing content...", detail: "Checking 6 content categories" },
 ];
 
+// A book nobody has checked yet is read by the AI for the first time, which can take up to a minute.
+// After a few seconds, say so, so the wait doesn't look like the app is stuck.
+const slowSteps = [
+  { after: 8, title: "This book is new to PageClarity", detail: "We’re reading up on it for the first time. Once it’s done, it opens instantly for every parent." },
+  { after: 25, title: "Still reading...", detail: "Longer books take a little more time. Thanks for waiting." },
+];
+
 function Loading({ step = 1, error, onBack }: { step?: number; error?: string | null; onBack?: () => void }) {
-  const current = loadingSteps[Math.min(step, loadingSteps.length - 1)];
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    setSeconds(0);
+    if (step < 1 || error) return;
+    const timer = window.setInterval(() => setSeconds((value) => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [step, error]);
+  const slow = step >= 1 ? [...slowSteps].reverse().find((item) => seconds >= item.after) : undefined;
+  const current = slow || loadingSteps[Math.min(step, loadingSteps.length - 1)];
   if (error) {
     return (
       <main className="screen loading-screen">
@@ -263,7 +278,7 @@ function Loading({ step = 1, error, onBack }: { step?: number; error?: string | 
         <p>{current.detail}</p>
         <div className="loading-steps">{[0, 1, 2, 3].map((index) => <span key={index} className={index < (step + 1) * 2 ? "done" : ""} />)}</div>
       </div>
-      <p className="loading-note">{step === 0 ? "This usually takes just a few seconds." : "A full analysis can take up to 30 seconds."}</p>
+      <p className="loading-note">{step === 0 ? "This usually takes just a few seconds." : slow ? `New books can take up to a minute · ${seconds}s` : "Books other parents have checked open in a few seconds."}</p>
     </main>
   );
 }

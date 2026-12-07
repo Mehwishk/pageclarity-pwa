@@ -5469,3 +5469,18 @@ html, body, #root, .app-shell { background: #2b2118; }
 /* Per-phone monthly allowance line under History */
 .history-list .history-note { margin-bottom: 0; }
 .history-list .usage-note { margin: 2px 4px 100px; }
+
+/* ===== Bottom sheets on phones =====
+   The page itself scrolls on a phone, so an absolute sheet opened at the bottom of a long page,
+   out of sight. Pin the sheets to the screen instead. */
+@media (max-width: 499px) {
+  .sheet-layer {
+    position: fixed;
+  }
+  .sheet-layer > section,
+  .sheet-layer > div {
+    max-height: 90dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
