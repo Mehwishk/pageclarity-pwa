@@ -279,4 +279,5 @@ shown to parents as "LGBTQ+ Themes". Keep all user-facing wording neutral and re
 - Turn on the Turnstile keys before public launch (see .env.example); per-IP rate limiting is still open
 - ~~Supabase result caching~~ — done. Still to do with Supabase: real auth, sync profiles across devices
 - COPPA compliance audit — no child PII collected or stored server-side
-- Connect **pageclarity.app** domain + deploy to production
+- ~~Connect **pageclarity.app** domain~~ — done (Namecheap DNS -> Vercel; pageclarity.app redirects to www.pageclarity.app).
+  The Turnstile widget must list both hostnames, or the human check fails on the domain.
