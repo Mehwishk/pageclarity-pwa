@@ -5496,3 +5496,17 @@ html, body, #root, .app-shell { background: #2b2118; }
 .account-sheet .done-button {
   margin-top: 4px;
 }
+
+/* ===== Child age picker (age or grade) and the rating guide on Sources ===== */
+.age-picker { display: flex; flex-direction: column; gap: 8px; }
+.age-picker .age-mode { max-width: 220px; }
+.age-picker .age-mode button { padding: 7px 6px; }
+.age-grid.single-ages { grid-template-columns: repeat(5, 1fr); }
+.age-grid.single-ages button { padding: 10px 2px; font-variant-numeric: tabular-nums; }
+.age-field small { display: block; margin-top: 6px; }
+.age-fit-close { background: #f5b94026; color: #ffeac0; }
+
+.category-definitions .guide-intro { margin: 0 0 8px; font-size: 13px; line-height: 1.45; color: var(--mid); }
+.category-definitions .guide-levels { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.category-definitions .guide-levels li { display: grid; grid-template-columns: 74px 1fr; gap: 8px; font-size: 12.5px; line-height: 1.4; color: var(--mid); }
+.category-definitions .guide-levels b { font-weight: 600; color: var(--ink); }

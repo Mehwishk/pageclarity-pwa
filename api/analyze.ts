@@ -26,7 +26,8 @@ export async function POST(request: Request): Promise<Response> {
 
   const key = bookKey(book.title, book.authors);
   const cached = await getCachedAnalysis(key);
-  if (cached) return Response.json(cached, { headers: { "X-PageClarity-Cache": "hit" } });
+  // Saved results get the same tidying as new ones (ratings that agree, a plain age range).
+  if (cached) return Response.json(normalizeAnalysis(cached), { headers: { "X-PageClarity-Cache": "hit" } });
 
   // The phone has used its monthly allowance of new books (testing limit, counted on the phone):
   // books already in the library above are still served, new ones are not analyzed.

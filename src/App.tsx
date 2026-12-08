@@ -4,6 +4,8 @@ import { BarcodeFormat, DecodeHintType } from "@zxing/library";
 import { getHumanToken, prepareHumanToken } from "./turnstile";
 import { analyzeBook, getMonthlyUsage, isOwnerPhone, unlockOwnerFromUrl, COST_PER_NEW_BOOK, OWNER_WARN_AT, searchBooks, cleanIsbn, identifyCover, isIsbn, lookupBook, type Analysis, type Book, reportAnalysis, type ReportReason, getSubjectTags, findTagMismatches, type TagMismatch } from "./bookService";
 import { addToCompare, clearHistory, entryKey, getCompareEntries, getHistory, MAX_COMPARE, removeFromCompare, savedLabel, saveToHistory, type HistoryEntry } from "./history";
+import { RATING_GUIDE, type GuideLevel } from "../api/_lib/ratingGuide";
+import { ageLabel, currentAge, GRADES, MAX_AGE, MIN_AGE, withAge, type AgedProfile } from "./childAge";
 import logoBadge from "./assets/pageclarity-badge.svg";
 import logoWordmark from "./assets/pageclarity-wordmark.svg";
 
@@ -113,7 +115,7 @@ function Home({ onSearch, onFind, onProfile, onBookstore, onLogin, onSignup }: {
     event?.preventDefault();
     if (query.trim()) onFind(query.trim());
   };
-  type ChildProfile = { id: number; name: string; age: string; values: string };
+  type ChildProfile = AgedProfile & { id: number; name: string; values: string };
   const [profiles] = useState<ChildProfile[]>(() => {
     try {
       if (window.localStorage.getItem("pageclarity-authenticated") !== "true") return [];
@@ -191,7 +193,7 @@ function Home({ onSearch, onFind, onProfile, onBookstore, onLogin, onSignup }: {
             </button>}
             {profiles.map((item, index) => <button className={activeId === item.id ? "selected" : ""} key={item.id} onClick={() => switchChild(item.id)}>
               <span className={`child-avatar child-${index % 3}`}>{item.name.charAt(0).toUpperCase()}</span>
-              <span><strong>{item.name}</strong><small>{item.age} · {item.values} lens</small></span>
+              <span><strong>{item.name}</strong><small>{ageLabel(item)} · {item.values} lens</small></span>
               {activeId === item.id ? <Icon name="check" /> : <Icon name="chevron" />}
             </button>)}
           </div>
@@ -202,12 +204,37 @@ function Home({ onSearch, onFind, onProfile, onBookstore, onLogin, onSignup }: {
   );
 }
 
+/** Age or school grade; both are stored as an age in years. */
+function AgePicker({ age, onChange, layout }: { age: number | null; onChange: (age: number) => void; layout: "grid" | "select" }) {
+  const [mode, setMode] = useState<"age" | "grade">("age");
+  const choices = mode === "age"
+    ? Array.from({ length: layout === "grid" ? 15 : MAX_AGE - MIN_AGE + 1 }, (_, index) => (layout === "grid" ? 3 : MIN_AGE) + index).map((value) => ({ value, label: String(value), long: `${value} ${value === 1 ? "year" : "years"}` }))
+    : GRADES.map((grade) => ({ value: grade.age, label: grade.short, long: grade.label }));
+  const switchMode = (next: "age" | "grade") => {
+    setMode(next);
+    if (next === "grade" && age !== null && !GRADES.some((grade) => grade.age === age)) onChange(Math.min(17, Math.max(4, age)));
+  };
+  return (
+    <div className="age-picker">
+      <div className="profile-pills age-mode" role="radiogroup" aria-label="Enter age or grade">
+        <button type="button" role="radio" aria-checked={mode === "age"} className={mode === "age" ? "selected" : ""} onClick={() => switchMode("age")}>Age</button>
+        <button type="button" role="radio" aria-checked={mode === "grade"} className={mode === "grade" ? "selected" : ""} onClick={() => switchMode("grade")}>Grade</button>
+      </div>
+      {layout === "grid"
+        ? <div className="age-grid single-ages">{choices.map((item) => <button type="button" className={age === item.value ? "selected" : ""} onClick={() => onChange(item.value)} key={item.label} aria-label={item.long}>{item.label}</button>)}</div>
+        : <select aria-label={mode === "age" ? "Child’s age" : "Child’s grade"} value={age ?? ""} onChange={(event) => onChange(Number(event.target.value))}>
+            {age === null && <option value="" disabled>{mode === "age" ? "Choose age" : "Choose grade"}</option>}
+            {choices.map((item) => <option value={item.value} key={item.label}>{item.long}</option>)}
+          </select>}
+    </div>
+  );
+}
+
 function GuestSetup({ onBack, onContinue }: { onBack: () => void; onContinue: () => void }) {
-  const ages = ["0–2", "3–4", "5–6", "7–8", "9–10", "11–12", "13–14", "15–16", "17–18"];
-  const [age, setAge] = useState("9–10");
+  const [age, setAge] = useState<number>(9);
   const [sensitivities, setSensitivities] = useState<FlagSettings>(() => Object.fromEntries(categories.map((item) => [item.name, "strong" as FlagLevel])));
   const continueAsGuest = () => {
-    window.sessionStorage.setItem("pageclarity-guest-context", JSON.stringify({ age: `${age} years`, sensitivities }));
+    window.sessionStorage.setItem("pageclarity-guest-context", JSON.stringify({ age: String(age), sensitivities }));
     onContinue();
   };
   return (
@@ -218,7 +245,7 @@ function GuestSetup({ onBack, onContinue }: { onBack: () => void; onContinue: ()
         <section className="guest-question">
           <div className="question-number">01</div>
           <div className="question-heading"><h2>Reader’s age</h2><span>Improves age-aware guidance</span></div>
-          <div className="age-grid">{ages.map((item) => <button className={age === item ? "selected" : ""} onClick={() => setAge(item)} key={item}>{item}</button>)}</div>
+          <AgePicker age={age} onChange={setAge} layout="grid" />
         </section>
         <section className="guest-question">
           <div className="question-number">02</div>
@@ -324,7 +351,7 @@ const ageSpan = (text?: string): [number, number] | null => {
 };
 
 // The profile results are viewed through: the active child profile, or "Guest".
-type FamilyProfile = { id: number; name: string; age: string; values: string; sensitivities: Record<string, unknown> };
+type FamilyProfile = AgedProfile & { id: number; name: string; values: string; sensitivities: Record<string, unknown> };
 const guestProfile = (): FamilyProfile => ({ id: 0, name: "Guest", age: "General", values: "Selective", sensitivities: {} });
 function readActiveProfile(): FamilyProfile {
   try {
@@ -454,14 +481,16 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
     ? { name: "Custom", short: "Family-defined", score: Math.max(64, 90 - activeHighlights.length * 3), verdict: activeHighlights.length > 3 ? "Review together" : "Light guidance", emphasis: activeHighlights }
     : { ...(lensCatalog.find((item) => item.name === activeFamilyProfile.values) || lensCatalog[0]), emphasis: activeHighlights });
   const readerName = activeFamilyProfile.name === "Guest" ? "your reader" : activeFamilyProfile.name;
-  const readerAge = guestContext?.age || (activeFamilyProfile.name === "Guest" ? undefined : activeFamilyProfile.age);
+  // One age per reader: the guest's choice (older sessions saved a band like "9–10 years": its lower number),
+  // or the profile's age, which goes up a year on each anniversary of the date it was saved.
+  const readerAge = guestContext ? currentAge({ age: guestContext.age }) : activeFamilyProfile.name === "Guest" ? null : currentAge(activeFamilyProfile);
   const ageFit = (() => {
     const bookAges = ageSpan(analysis?.ageRange);
-    const childAges = ageSpan(readerAge);
-    if (!bookAges || !childAges) return null;
+    if (!bookAges || readerAge === null) return null;
     const who = activeFamilyProfile.name === "Guest" ? "your reader" : activeFamilyProfile.name;
-    if (childAges[1] < bookAges[0]) return { tone: "older", text: `Written for older readers than ${who}` };
-    if (childAges[0] > bookAges[1]) return { tone: "younger", text: `Written for younger readers than ${who}` };
+    if (readerAge > bookAges[1]) return { tone: "younger", text: `Written for younger readers than ${who}` };
+    if (readerAge === bookAges[0] - 1) return { tone: "close", text: "A little young for this" };
+    if (readerAge < bookAges[0]) return { tone: "older", text: `Written for older readers than ${who}` };
     return { tone: "fits", text: `Fits ${who}’s age` };
   })();
   const profiles = [
@@ -480,7 +509,7 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
           <div className="result-backdrop"><span>{displayTitle.toUpperCase()}</span></div>
           {book ? <div className={`book-cover ${showCover ? "has-image" : ""}`}>{showCover ? <img src={book.coverUrl} alt={`Cover of ${book.title}`} onError={() => setCoverFailed(true)} /> : <><Icon name="book" size={34} /><strong>{book.title.toUpperCase()}</strong><small>{displayAuthor.toUpperCase()}</small></>}</div>
             : <div className="book-cover"><span>CHARLOTTE’S</span><Icon name="sparkle" size={34} /><strong>WEB</strong><small>E. B. WHITE</small></div>}
-          <div className="book-info"><span className="eyebrow">{book ? (analysis ? "ANALYSIS COMPLETE" : "BOOK FOUND") : "SAMPLE ANALYSIS"}</span><h1>{book ? book.title : <>Charlotte’s<br />Web</>}</h1><p>{book ? [displayAuthor, book.year].filter(Boolean).join(" · ") : "E. B. White · 1952"}</p>{(analysis || !book) && <span className="age-badge">{analysis ? `Best for ages ${analysis.ageRange}` : guestContext ? `Viewed for age ${guestContext.age}` : "Best for ages 8–12"}</span>}{ageFit && <span className={`age-fit age-fit-${ageFit.tone}`}>{ageFit.text}</span>}</div>
+          <div className="book-info"><span className="eyebrow">{book ? (analysis ? "ANALYSIS COMPLETE" : "BOOK FOUND") : "SAMPLE ANALYSIS"}</span><h1>{book ? book.title : <>Charlotte’s<br />Web</>}</h1><p>{book ? [displayAuthor, book.year].filter(Boolean).join(" · ") : "E. B. White · 1952"}</p>{(analysis || !book) && <span className="age-badge">{analysis ? `Best for ages ${analysis.ageRange}` : readerAge !== null ? `Viewed for age ${readerAge}` : "Best for ages 8–12"}</span>}{ageFit && <span className={`age-fit age-fit-${ageFit.tone}`}>{ageFit.text}</span>}</div>
         </section>
         {activeFamilyProfile.name === "Guest" ? <div className="profile-lens guest-result-lens">
           <span><small>VIEWED THROUGH</small><strong>Guest choices</strong></span>
@@ -638,7 +667,7 @@ function SensitivityControl({ label, icon, level, onChange, disabled = false }: 
 }
 
 function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => void; editId: number | null }) {
-  type SavedProfile = { id: number; name: string; age: string; values: string; sensitivities: Record<string, unknown> };
+  type SavedProfile = AgedProfile & { id: number; name: string; values: string; sensitivities: Record<string, unknown> };
   const sensitivityItems: { label: string; icon: IconName }[] = [
     { label: "Violence", icon: "flame" },
     { label: "Sexual Content", icon: "heart" },
@@ -659,7 +688,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
   const [editing, setEditing] = useState<SavedProfile | null>(() => savedProfiles.find((item) => item.id === editId) || null);
   const isNew = !editing;
   const [name, setName] = useState(editing?.name ?? "");
-  const [age, setAge] = useState(editing?.age ?? "0–2 years");
+  const [age, setAge] = useState<number | null>(() => currentAge(editing));
   const [profile, setProfile] = useState(editing ? normalizeValuesProfile(editing.values) : "Selective");
   const [sensitivities, setSensitivities] = useState<FlagSettings>(() => ({ ...defaultSensitivities, ...(editing ? valuesPresets[normalizeValuesProfile(editing.values)] : {}), ...toFlagSettings(editing?.sensitivities) }));
   const [savedProfile, setSavedProfile] = useState<SavedProfile | null>(null);
@@ -671,7 +700,11 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
   };
 
   const saveProfile = () => {
-    const next = { id: editing?.id ?? Date.now(), name: name.trim() || "New child", age, values: profile, sensitivities };
+    const base: SavedProfile = { id: editing?.id ?? Date.now(), name: name.trim() || "New child", values: profile, sensitivities };
+    // Keep the original save date while the age is unchanged, so the yearly increase stays on schedule.
+    const next: SavedProfile = age === null ? base
+      : editing && typeof editing.ageYears === "number" && currentAge(editing) === age ? { ...base, ageYears: editing.ageYears, ageSetOn: editing.ageSetOn }
+      : withAge(base, age);
     const updated = editing ? savedProfiles.map((item) => item.id === editing.id ? next : item) : [...savedProfiles, next];
     setSavedProfiles(updated);
     window.localStorage.setItem("pageclarity-profiles", JSON.stringify(updated));
@@ -683,7 +716,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
   const createAnother = () => {
     setEditing(null);
     setName("");
-    setAge("0–2 years");
+    setAge(null);
     setProfile("Selective");
     setSensitivities(presets.Selective);
     setSavedProfile(null);
@@ -701,7 +734,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
         <section className="settings-card">
           <div className="settings-title"><span><Icon name="user" /></span><div><h2>Child Profile</h2><p>Basic details for better guidance</p></div></div>
           <label className="field"><span>Child’s name</span><input placeholder="Enter name" value={name} onChange={(event) => setName(event.target.value)} /></label>
-          <label className="field"><span>Age range</span><select value={age} onChange={(event) => setAge(event.target.value)}><option>0–2 years</option><option>3–4 years</option><option>5–6 years</option><option>7–8 years</option><option>9–10 years</option><option>11–12 years</option><option>13–14 years</option><option>15–16 years</option><option>17–18 years</option></select></label>
+          <div className="field age-field"><span>Age</span><AgePicker age={age} onChange={setAge} layout="select" /><small className="preset-description">Goes up by a year automatically each year. Only the age is kept, on this phone.</small></div>
           <div className="field"><span>Content preferences</span><div className="profile-pills three-options">{presetNames.map((item) => <button className={profile === item ? "selected" : ""} onClick={() => selectValuesProfile(item)} key={item}>{item}</button>)}</div><small className="preset-description">{presetDescriptions[profile]}</small></div>
         </section>
         <section className="settings-card sensitivity">
@@ -717,7 +750,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
           <div className="success-mark"><Icon name="check" size={26} /></div>
           <span className="eyebrow">PROFILE SAVED</span>
           <h2>{savedProfile.name} is all set.</h2>
-          <p>PageClarity will now use this {savedProfile.values.toLowerCase()} profile when highlighting books for ages {savedProfile.age}.</p>
+          <p>PageClarity will now use this {savedProfile.values.toLowerCase()} profile when highlighting books{currentAge(savedProfile) !== null ? ` and checking them against age ${currentAge(savedProfile)}` : ""}.</p>
           <PrimaryButton onClick={createAnother}>Create Another Profile</PrimaryButton>
           <button className="done-button" onClick={() => navigate("settings")}>Done for now</button>
         </section>
@@ -727,7 +760,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
 }
 
 function SettingsOverview({ navigate, addProfile, editProfile, onLogin, onSignup, onSignOut }: { navigate: (screen: Screen) => void; addProfile: () => void; editProfile: (id: number) => void; onLogin: () => void; onSignup: () => void; onSignOut: () => void }) {
-  type ProfileSummary = { id: number; name: string; age: string; values: string };
+  type ProfileSummary = AgedProfile & { id: number; name: string; values: string };
   const isAuthenticated = window.localStorage.getItem("pageclarity-authenticated") === "true";
   const [account, setAccount] = useState<{ name: string; email: string } | null>(() => {
     if (!isAuthenticated) return null;
@@ -807,7 +840,7 @@ function SettingsOverview({ navigate, addProfile, editProfile, onLogin, onSignup
             {profiles.map((item, index) => <div className={`child-summary ${activeId === item.id ? "active-child" : ""}`} key={item.id}>
               <button className="child-main" onClick={() => selectActive(item.id)} aria-label={`Use ${item.name} as active profile`}>
                 <span className={`child-avatar child-${index % 3}`}>{item.name.charAt(0).toUpperCase()}</span>
-                <span className="child-copy"><strong>{item.name}{activeId === item.id && <b>ACTIVE</b>}</strong><small>{item.age} · {item.values} lens</small><i><b>6</b> sensitivities configured</i></span>
+                <span className="child-copy"><strong>{item.name}{activeId === item.id && <b>ACTIVE</b>}</strong><small>{ageLabel(item)} · {item.values} lens</small><i><b>6</b> sensitivities configured</i></span>
               </button>
               <div className="child-actions"><button onClick={() => editProfile(item.id)} aria-label={`Edit ${item.name}`}><Icon name="settings" size={16} /></button><button onClick={() => setDeleteProfile(item)} aria-label={`Delete ${item.name}`}><Icon name="trash" size={16} /></button></div>
             </div>)}
@@ -979,14 +1012,6 @@ function PrivacyPolicy({ onBack }: { onBack: () => void }) {
 }
 
 function SourcesMethodology({ onBack, onFlag }: { onBack: () => void; onFlag: () => void }) {
-  const definitions = [
-    ["Language", "Profanity, slurs, or crude humor"],
-    ["Violence", "Physical harm, death, or graphic conflict"],
-    ["Sexual content", "Romantic scenes, intimacy, or explicit material"],
-    ["LGBTQ+ themes", "LGBTQ+ characters, families or relationships, or stories about gender identity"],
-    ["Substance use", "Alcohol, drugs, or smoking depicted or normalized"],
-    ["Mature themes", "Abuse, trauma, mental health, or heavy emotional content"],
-  ];
   return (
     <main className="screen sources-screen">
       <Header title="Sources & Methodology" onBack={onBack} />
@@ -996,7 +1021,13 @@ function SourcesMethodology({ onBack, onFlag }: { onBack: () => void; onFlag: ()
         <section className="method-step"><span>02</span><div><h2>How content is analyzed</h2><p>Our AI describes what each book contains in six categories: language, violence, sexual content, LGBTQ+ themes, substance use, and mature themes. It reports facts in neutral terms and doesn’t judge whether content is good or bad. Your family’s settings then decide which findings are highlighted for your child.</p></div></section>
         <section className="category-definitions">
           <span className="eyebrow">CONTENT GUIDE</span><h2>What each category means</h2>
-          <dl>{definitions.map(([term, detail]) => <div key={term}><dt>{term}</dt><dd>{detail}</dd></div>)}</dl>
+          <p className="guide-intro">Each category is rated by its most intense moment, using this scale. The same scale is given to the AI for every book.</p>
+          <dl>{RATING_GUIDE.map(({ category, covers, levels }) => (
+            <div key={category}>
+              <dt>{category}</dt><dd>{covers}</dd>
+              <ul className="guide-levels">{(Object.keys(levels) as GuideLevel[]).map((level) => <li key={level}><b>{level}</b><span>{levels[level]}</span></li>)}</ul>
+            </div>
+          ))}</dl>
         </section>
         <section className="limitations"><span><Icon name="sparkle" /></span><div><h2>Our honest limitations</h2><p>Our analysis is based on publicly available descriptions and reviews — we have not independently read every book in our database. Newer or lesser-known titles may have limited data. AI can miss nuance, so for books that matter most to your family, we always recommend reading a few reviews yourself.</p></div></section>
         <div className="flag-review"><p>Think we got a book wrong?</p><button onClick={onFlag}>Flag it for review <Icon name="chevron" size={15} /></button><span>Our team will take a closer look.</span></div>

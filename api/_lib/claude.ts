@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { JUDGMENT_WORDS, ratingGuideText } from "./ratingGuide.js";
 
 // Files under api/_lib are shared helpers, not deployed as endpoints.
 
@@ -45,12 +46,14 @@ export const SYSTEM_PROMPT = `You are PageClarity's content analyst. Parents use
 For the book you are given, rate each of these six categories, in this order: ${CATEGORY_NAMES.join(", ")}.
 
 Rules:
-- Describe facts about the book's content. Stay neutral and non-judgmental; parents apply their own values through their profile settings.
-- "status" is the overall level: None (absent), Mild, Present (notable but not intense), Moderate, Strong.
-- "presence" is how often it appears; "intensity" is how explicit it is. Use None for both when status is None.
-- "context" is one or two plain sentences on what happens and how it is handled. No graphic detail, and avoid major spoilers where you can.
+- Describe facts about the book's content. Stay neutral and non-judgmental; parents apply their own values through their profile settings. In the summary, every context note and the conversation starters, never use words that judge content, such as ${JUDGMENT_WORDS.map((word) => `"${word}"`).join(", ")}. Say what is in the book, not whether it is acceptable. For a book with nothing to rate, say so plainly, for example "There is no content in the six categories."
+- "status" is the overall level: None (absent), Mild, Present, Moderate or Strong. Rate it by the most intense moment in the book, using this scoring guide:
+${ratingGuideText()}
+- "presence" is how often it appears and "intensity" is how explicit it is. They must agree with status: when status is None, both are None; when status is above None, neither is None.
+- "context" is one or two plain sentences on what happens and how it is handled. No graphic detail. Include what a parent needs to know to understand the rating, such as a main character dying, even if it spoils the plot; leave out twists that do not affect any rating.
+- "ageRange" is the usual recommended reading age for this book, written only as two ages with a dash ("8–12") or one age with a plus ("12+"). Put no other words in it.
 - Use respectful, current language for every group of people. For LGBTQ+ content use terms such as gay, lesbian, bisexual, transgender, nonbinary, same-sex couple or two moms/two dads, never outdated or clinical terms.
-- LGBTQ+ Themes records whether LGBTQ+ characters, families, relationships or gender identity appear, and how prominent they are: Mild for a passing mention, Present for a character or family in the story, Moderate for a significant storyline, Strong when it is the book's main focus. Describe it in the same neutral tone you would use for any other family or relationship. Never treat being LGBTQ+ as mature, explicit or sexual in itself.
+- LGBTQ+ Themes records whether LGBTQ+ characters, families, relationships or gender identity appear, and how prominent they are (see the scoring guide). Describe it in the same neutral tone you would use for any other family or relationship. Never treat being LGBTQ+ as mature, explicit or sexual in itself.
 - Rate Sexual Content by the same standard for every couple: a same-sex couple holding hands or kissing gets the same Sexual Content rating as an opposite-sex couple doing the same.
 - You may also be given library subject headings and an encyclopedia excerpt about the book. Use them as evidence: a subject heading such as "Gay parents" or "Death" means that content is in the book. Use only what the excerpt says about this book; it can be incomplete, and it never overrides what you know for certain.
 - Base the analysis on what you actually know about this specific book. If you do not recognize it, or only know it vaguely, set known to false and confidence to "low", rely only on the provided description, and say in the summary that the analysis is limited. Never invent plot details.
@@ -74,12 +77,35 @@ export function analysisUserMessage(book: BookInput, context?: { subjects?: stri
   return `Analyze this book:\n\n${details}`;
 }
 
-/** Puts categories in the app's fixed order (one each) and keeps two conversation starters. */
+type Category = Analysis["categories"][number];
+
+/** Makes "how often" and "how intense" agree with the overall level. */
+function consistentCategory(item: Category): Category {
+  if (item.status === "None") return { ...item, presence: "None", intensity: "None" };
+  return {
+    ...item,
+    presence: item.presence === "None" ? "Brief" : item.presence,
+    intensity: item.intensity === "None" ? "Gentle" : item.intensity,
+  };
+}
+
+/** "Ages 8 to 12 (younger with an adult)" -> "8–12"; "12 and up" -> "12+". Leaves other text as is. */
+export function cleanAgeRange(text: string): string {
+  const numbers = text.match(/\d+/g);
+  if (!numbers) return text.trim();
+  if (numbers.length >= 2) return `${numbers[0]}–${numbers[1]}`;
+  return /\+|up|older|and over/i.test(text) ? `${numbers[0]}+` : numbers[0];
+}
+
+/** Puts categories in the app's fixed order (one each), makes the ratings agree, tidies the age range
+ * and keeps two conversation starters. */
 export function normalizeAnalysis(analysis: Analysis): Analysis {
   return {
     ...analysis,
-    categories: CATEGORY_NAMES.map((name) => analysis.categories.find((item) => item.name === name) ?? {
-      name, status: "None" as const, presence: "None" as const, intensity: "None" as const, context: "Not assessed.",
+    ageRange: cleanAgeRange(analysis.ageRange),
+    categories: CATEGORY_NAMES.map((name) => {
+      const item = analysis.categories.find((entry) => entry.name === name);
+      return item ? consistentCategory(item) : { name, status: "None" as const, presence: "None" as const, intensity: "None" as const, context: "Not assessed." };
     }),
     conversationStarters: analysis.conversationStarters.slice(0, 2),
   };

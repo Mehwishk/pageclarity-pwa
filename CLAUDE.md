@@ -66,6 +66,17 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
 ```
 
 - `api/_lib/claude.ts` holds the model, the system prompt and the zod schema for the analysis.
+- **Scoring guide:** `api/_lib/ratingGuide.ts` (data only) defines Mild/Present/Moderate/Strong per category. It goes into the
+  prompt and is shown on the Sources screen, so parents see the AI's exact scale; edit it there only. Rules in the prompt:
+  rate by the most intense moment, neutral wording (no `JUDGMENT_WORDS`), spoilers only when they affect a rating
+  (e.g. a main character dies), `ageRange` only "8–12" or "12+".
+- `normalizeAnalysis` (claude.ts) runs on new and saved results: presence/intensity made to agree with status
+  (None -> None; above None never None), age range cleaned, categories ordered, 2 starters.
+- **Child age** (`src/childAge.ts`): a profile stores `ageYears` + `ageSetOn` (date saved) and `currentAge()` adds a year on
+  each anniversary. Parents pick an age or a grade (grade -> age: K = 5, grade n = n + 5); only the age is stored.
+  Old bands ("7–8 years") are moved to their lower number on start (`migrateProfileAges` in main.tsx).
+  Age fit on Results: within the book's range "Fits X's age"; one year under "A little young for this"; more "Written for
+  older readers"; above "Written for younger readers".
 - **Saved results:** `api/_lib/cache.ts` stores each analysis in Supabase table `book_analyses` (schema in `supabase/schema.sql`),
   keyed by `bookKey(title, authors)`: one row per book, shared by all editions. `/api/analyze` checks it before calling Claude.
   Caching turns itself off when the Supabase env vars are missing. Never store child or parent data there.
@@ -95,7 +106,7 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
   cache misses (`X-PageClarity-Cache: miss`) in localStorage `pageclarity-usage`; over the limit it sends `savedOnly: true` and
   /api/analyze serves saved books only (429 `phone_limit` otherwise). Clearing the browser resets it; real limits need accounts.
 - **Wording check:** `npm run audit-wording [-- --redo]` (GitHub Actions: "Check saved wording") lists saved analyses with
-  outdated or judgmental wording, or a rating above None that rests on a guess ("may mention"); `--redo` deletes them so they are analyzed again. No AI calls.
+  outdated or judgmental wording (LGBTQ+ wording, and judging words like "objectionable" or "a clean read" in any text), or a rating above None that rests on a guess ("may mention"); `--redo` deletes them so they are analyzed again. No AI calls.
 - Env vars (see `.env.example`): `ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (all server only), optional `VITE_GOOGLE_BOOKS_KEY`, optional `VITE_API_BASE`, optional `VITE_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`.
 - The camera needs HTTPS and a real browser; it does not work inside the claude.ai preview link.
 
@@ -146,7 +157,7 @@ the saved analysis (no API call). Empty state with a scan button. Tab bar at bot
 
 .settings-overview .guest-account-card .parent-card .child-summary .settings-menu
 
-**profile** Create / edit child profile: name, age range, content preset (Detailed / Selective / Custom), per-category sensitivity toggles.
+**profile** Create / edit child profile: name, age or grade (AgePicker), content preset (Detailed / Selective / Custom), per-category sensitivity toggles.
 
 .settings-screen .settings-card .sensitivity-control .toggle-row
 
@@ -162,7 +173,7 @@ the saved analysis (no API call). Empty state with a scan button. Tab bar at bot
 
 .policy-screen .policy-document
 
-**sources** 3-step methodology, category definitions, limitations notice, flag-for-review link.
+**sources** 3-step methodology, scoring guide per category (from api/_lib/ratingGuide.ts), limitations notice, flag-for-review link.
 
 .sources-screen .method-step .category-definitions .limitations
 
@@ -207,7 +218,7 @@ profile editorCreate/edit child profile → saved to localStorage pageclarity-pr
 ```
 pageclarity-authenticated   "true" / null
 pageclarity-account         JSON: { name, email }
-pageclarity-profiles        JSON array: [{ id, name, age, values, sensitivities }]
+pageclarity-profiles        JSON array: [{ id, name, ageYears, ageSetOn, values, sensitivities }]  (old: age "7–8 years")
 pageclarity-active-profile  String number (profile id, "0" = guest)
 pageclarity-accessibility   JSON: { largeText, reducedMotion, highContrast, screenReader }
 pageclarity-history         JSON array (newest first, max 50): [{ key, book, analysis, savedAt }]  <- src/history.ts
@@ -215,7 +226,7 @@ pageclarity-compare         JSON array of history keys in the compare tray (max 
 pageclarity-usage           JSON: { month: "YYYY-MM", newBooks }  <- per-phone monthly allowance
 
 sessionStorage:
-pageclarity-guest-context   JSON: { age, categories[], sensitivities }  ← guest one-time setup
+pageclarity-guest-context   JSON: { age: "9", sensitivities }  ← guest one-time setup
 ```
 
 ## Content Categories (hardcoded in App.tsx)

@@ -1,6 +1,6 @@
 // Free wording check of saved analyses (no AI calls). Looks for outdated or
-// judgmental language, mainly around LGBTQ+ content, in results saved before the
-// respectful-language rules were added to the analysis instructions.
+// judgmental language (around LGBTQ+ content, and words like "objectionable" anywhere),
+// and for ratings that rest on a guess, in results saved before those rules were added.
 //
 //   npm run audit-wording            list the analyses that need a second look
 //   npm run audit-wording -- --redo  also delete them, so they are analyzed again
@@ -20,6 +20,9 @@ const RULES: Rule[] = [
   { label: "frames LGBTQ+ as promotion", pattern: /\b(promot|push|normaliz|endors|advocat)\w* (of )?(homosexual|gay|lesbian|lgbtq?\+?|transgender|same-sex|gender)/i },
   { label: "judgmental word", pattern: /\b(inappropriate|objectionable|immoral|sinful|unnatural|deviant|controversial|troubling|concerning|explicit)\b/i, lgbtqOnly: true },
   { label: "treats LGBTQ+ content as sexual", pattern: /\bsexual\b(?! orientation)/i, lgbtqOnly: true },
+  // Anywhere: words that judge content instead of describing it (see JUDGMENT_WORDS in api/_lib/ratingGuide.ts).
+  // "clean" and "safe" only in their judging sense ("a clean read", "safe for kids"), not in the plot.
+  { label: "judges the content", pattern: /\b(objectionable|inappropriate|wholesome)\b|\b(concerning|troubling) (content|material|themes?|scenes?|elements?)\b|\bclean (read|book|story|language|content|romance)\b|\bsafe for\b/i },
 ];
 
 type Finding = { key: string; title: string; author: string; where: string; label: string; excerpt: string };
@@ -45,7 +48,7 @@ export function check(key: string, title: string, author: string, analysis: Anal
       if (rule.label === "treats LGBTQ+ content as sexual" && sexualStatus && sexualStatus !== "None" && sexualStatus !== "Mild") continue;
       const match = text.match(rule.pattern);
       // "without explicit content" / "nothing explicit" says the opposite of judging.
-      if (match && rule.label === "judgmental word" && /\b(without|no|not|nothing|never)\s+(\w+\s+)?$/i.test(text.slice(0, match.index))) continue;
+      if (match && (rule.label === "judgmental word" || rule.label === "judges the content") && /\b(without|no|not|nothing|never)\s+(\w+\s+)?$/i.test(text.slice(0, match.index))) continue;
       if (match) findings.push({ key, title, author, where, label: rule.label, excerpt: excerpt(text, match) });
     }
   }
