@@ -24,7 +24,16 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run audit-wording -- ${{ inputs.redo && '--redo' || '' }}
+      # The list also goes to the run's summary page, so it shows without opening the log.
+      - run: |
+          set -o pipefail
+          npm run --silent audit-wording -- ${{ inputs.redo && '--redo' || '' }} | tee audit.txt
+          {
+            echo "## Saved wording check${{ inputs.redo && ' (redo: flagged results removed)' || ' (list only, nothing changed)' }}"
+            echo '```'
+            cat audit.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
