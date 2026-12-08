@@ -44,12 +44,16 @@ export function check(key: string, title: string, author: string, analysis: Anal
       // "sexual" is fine in the LGBTQ+ note when the book really has sexual content.
       if (rule.label === "treats LGBTQ+ content as sexual" && sexualStatus && sexualStatus !== "None" && sexualStatus !== "Mild") continue;
       const match = text.match(rule.pattern);
+      // "without explicit content" / "nothing explicit" says the opposite of judging.
+      if (match && rule.label === "judgmental word" && /\b(without|no|not|nothing|never)\s+(\w+\s+)?$/i.test(text.slice(0, match.index))) continue;
       if (match) findings.push({ key, title, author, where, label: rule.label, excerpt: excerpt(text, match) });
     }
   }
   // A rating above None that rests on a guess ("may mention", "might include") rather than on the book.
   for (const item of analysis.categories) {
-    const match = item.status !== "None" ? item.context.match(/\b(may|might|could|possibly|likely|perhaps)\b/i) : null;
+    // Only hedges about what is in the book ("may mention", "might include"), not about how a
+    // reader may feel ("may frighten sensitive readers"), which describes content that is there.
+    const match = item.status !== "None" ? item.context.match(/\b(may|might|could|possibly|perhaps)\s+(briefly\s+|also\s+|occasionally\s+)?(mention|include|contain|show|feature|reference|depict|appear|have|be\s+(shown|mentioned|present|included|referenced|depicted|implied))\b/i) : null;
     if (match) findings.push({ key, title, author, where: item.name, label: `rated ${item.status} on a guess`, excerpt: excerpt(item.context, match) });
   }
   // Rated as if being LGBTQ+ were intense content when it only appears briefly.
