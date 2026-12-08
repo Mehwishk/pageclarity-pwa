@@ -89,7 +89,9 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
 - **Human check (Cloudflare Turnstile, `src/turnstile.ts`, `api/_lib/turnstile.ts`):** new-book analysis (cache misses only),
   cover reading and reports need a token. Off when `VITE_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` are unset.
   `/api/analyze` also stops new analyses after `DAILY_NEW_BOOK_LIMIT` (default 300) live analyses in 24 h.
-- **Per-phone allowance (testing phase):** `MONTHLY_NEW_BOOK_LIMIT` (10, at most about $1 of AI at ~10¢ a new book) in src/bookService.ts. The phone counts
+- **Per-phone allowance (testing phase):** `MONTHLY_NEW_BOOK_LIMIT` (10, at most about $1 of AI at ~10¢ a new book) in src/bookService.ts.
+  The owner's phone gets 100 (alert at 50, about $5) after opening the private link `?owner=<code>` once; only the code's
+  SHA-256 is in the repo (public), the code itself is not. The phone counts
   cache misses (`X-PageClarity-Cache: miss`) in localStorage `pageclarity-usage`; over the limit it sends `savedOnly: true` and
   /api/analyze serves saved books only (429 `phone_limit` otherwise). Clearing the browser resets it; real limits need accounts.
 - **Wording check:** `npm run audit-wording [-- --redo]` (GitHub Actions: "Check saved wording") lists saved analyses with

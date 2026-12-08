@@ -206,20 +206,52 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 // Counted on the phone only, so clearing the browser resets it; real per-account limits need sign-in.
 export const MONTHLY_NEW_BOOK_LIMIT = 10;
 const USAGE_KEY = "pageclarity-usage";
+
+// The app owner's phone gets a bigger allowance for testing, unlocked once with a private link
+// (?owner=<code>). Only the code's SHA-256 is here, since the repository is public.
+// The owner is warned at about $5 (counting a new book as 10 cents, on the high side).
+const OWNER_KEY = "pageclarity-owner";
+const OWNER_CODE_SHA256 = "ae13e01661ad59afae6944f17983bac0ab15184d393ac5311b9272cabfe7062d";
+export const OWNER_NEW_BOOK_LIMIT = 100;
+export const OWNER_WARN_AT = 50;
+export const COST_PER_NEW_BOOK = 0.1;
+export const isOwnerPhone = () => { try { return window.localStorage.getItem(OWNER_KEY) === OWNER_CODE_SHA256; } catch { return false; } };
+
+/** Unlocks the owner allowance when the page was opened with the right ?owner= code. */
+export async function unlockOwnerFromUrl(): Promise<boolean> {
+  const url = new URL(window.location.href);
+  const code = url.searchParams.get("owner");
+  if (!code) return false;
+  url.searchParams.delete("owner");
+  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
+    const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    if (hex !== OWNER_CODE_SHA256) return false;
+    window.localStorage.setItem(OWNER_KEY, hex);
+    return true;
+  } catch {
+    return false;
+  }
+}
 const thisMonth = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`; };
 
 /** New-book analyses this phone has triggered this month. */
 export function getMonthlyUsage(): { newBooks: number; limit: number } {
   try {
     const saved = JSON.parse(window.localStorage.getItem(USAGE_KEY) || "null");
-    return { newBooks: saved?.month === thisMonth() ? Number(saved.newBooks) || 0 : 0, limit: MONTHLY_NEW_BOOK_LIMIT };
+    return { newBooks: saved?.month === thisMonth() ? Number(saved.newBooks) || 0 : 0, limit: isOwnerPhone() ? OWNER_NEW_BOOK_LIMIT : MONTHLY_NEW_BOOK_LIMIT };
   } catch {
-    return { newBooks: 0, limit: MONTHLY_NEW_BOOK_LIMIT };
+    return { newBooks: 0, limit: isOwnerPhone() ? OWNER_NEW_BOOK_LIMIT : MONTHLY_NEW_BOOK_LIMIT };
   }
 }
 function countNewBook() {
   try {
-    window.localStorage.setItem(USAGE_KEY, JSON.stringify({ month: thisMonth(), newBooks: getMonthlyUsage().newBooks + 1 }));
+    const newBooks = getMonthlyUsage().newBooks + 1;
+    window.localStorage.setItem(USAGE_KEY, JSON.stringify({ month: thisMonth(), newBooks }));
+    if (isOwnerPhone() && newBooks === OWNER_WARN_AT) {
+      window.setTimeout(() => window.alert(`Heads up: this phone has checked ${newBooks} new books this month, about $${(newBooks * COST_PER_NEW_BOOK).toFixed(0)} of AI at most. You can keep going up to ${OWNER_NEW_BOOK_LIMIT}.`), 1500);
+    }
   } catch {
     // Storage blocked: the server's daily limit still applies.
   }
