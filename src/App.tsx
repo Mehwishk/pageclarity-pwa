@@ -685,7 +685,7 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
     setName("");
     setAge("0–2 years");
     setProfile("Selective");
-    setSensitivities(presets.Moderate);
+    setSensitivities(presets.Selective);
     setSavedProfile(null);
   };
 
@@ -707,8 +707,8 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
         <section className="settings-card sensitivity">
           <div className="settings-title"><span><Icon name="settings" /></span><div><h2>Flag Sensitivity</h2><p>Choose the minimum level you want highlighted</p></div></div>
           <FlagLegend />
-          {profile !== "Custom" && <div className="preset-notice"><Icon name="check" size={16} /><p><strong>{profile} preset applied</strong>Select Custom to adjust individual categories.</p></div>}
-          {sensitivityItems.map((item) => <SensitivityControl key={item.label} label={item.label === "Homosexuality" ? "LGBTQ+ Themes" : item.label} icon={item.icon} level={sensitivities[item.label]} disabled={profile !== "Custom"} onChange={(level) => setSensitivities((current) => ({ ...current, [item.label]: level }))} />)}
+          {profile !== "Custom" && <div className="preset-notice"><Icon name="check" size={16} /><p><strong>{profile} preset applied</strong>Change any category below and it switches to Custom.</p></div>}
+          {sensitivityItems.map((item) => <SensitivityControl key={item.label} label={item.label === "Homosexuality" ? "LGBTQ+ Themes" : item.label} icon={item.icon} level={sensitivities[item.label]} onChange={(level) => { setSensitivities((current) => ({ ...current, [item.label]: level })); if (level !== sensitivities[item.label]) setProfile("Custom"); }} />)}
         </section>
         <PrimaryButton onClick={saveProfile}>Save Profile</PrimaryButton>
       </div>
