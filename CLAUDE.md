@@ -16,7 +16,8 @@ to the server. The privacy policy is `public/privacy-policy.html` (shown in the 
 
 - **Framework:** React 18 + TypeScript
 - **Build:** Vite 5.4.1 + vite-plugin-pwa (offline PWA)
-- **Fonts:** Google Fonts — Inter (sans) + Lora (serif)
+- **Fonts:** Google Fonts — Inter (sans) + Lora (serif), loaded from index.html without blocking (never @import them in CSS:
+  that kept the installed app on its launch screen on slow connections); the service worker caches them
 - **Styling:** Single `src/index.css` — no CSS framework, pure custom properties
 - **State:** React `useState` + `localStorage` for auth, profiles, accessibility prefs
 - **Backend:** Vercel serverless functions in `api/` (Claude API via `@anthropic-ai/sdk`). Auth is still mocked (localStorage only)

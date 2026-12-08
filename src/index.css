@@ -5,7 +5,7 @@
   earlier ones, so new fixes go at the bottom (see CLAUDE.md).
 */
 
-@import "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,600;0,700;1,600;1,700&display=swap";
+/* Fonts load from index.html without blocking the first screen. */
 *,
 *:before,
 *:after {

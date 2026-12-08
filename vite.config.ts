@@ -16,7 +16,22 @@ export default defineConfig(({ mode }) => {
           registerType: "autoUpdate",
           includeAssets: ["apple-touch-icon.png", "icon-192.png", "icon-512.png", "favicon.svg"],
           // The privacy policy is its own page, not part of the app shell.
-          workbox: { navigateFallbackDenylist: [/^\/privacy-policy\.html$/] },
+          workbox: {
+            navigateFallbackDenylist: [/^\/privacy-policy\.html$/],
+            // Keep the fonts on the phone after the first visit, so later launches don't need Google.
+            runtimeCaching: [
+              {
+                urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/,
+                handler: "StaleWhileRevalidate",
+                options: { cacheName: "google-fonts-css" },
+              },
+              {
+                urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/,
+                handler: "CacheFirst",
+                options: { cacheName: "google-fonts-files", expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 365 }, cacheableResponse: { statuses: [0, 200] } },
+              },
+            ],
+          },
           manifest: {
             name: "PageClarity",
             short_name: "PageClarity",
