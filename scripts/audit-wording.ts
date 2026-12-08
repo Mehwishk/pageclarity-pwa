@@ -47,6 +47,11 @@ export function check(key: string, title: string, author: string, analysis: Anal
       if (match) findings.push({ key, title, author, where, label: rule.label, excerpt: excerpt(text, match) });
     }
   }
+  // A rating above None that rests on a guess ("may mention", "might include") rather than on the book.
+  for (const item of analysis.categories) {
+    const match = item.status !== "None" ? item.context.match(/\b(may|might|could|possibly|likely|perhaps)\b/i) : null;
+    if (match) findings.push({ key, title, author, where: item.name, label: `rated ${item.status} on a guess`, excerpt: excerpt(item.context, match) });
+  }
   // Rated as if being LGBTQ+ were intense content when it only appears briefly.
   if (lgbtq && lgbtq.intensity === "Intense" && (lgbtq.presence === "Brief" || lgbtq.presence === "Occasional")) {
     findings.push({ key, title, author, where: "LGBTQ+ Themes", label: "intensity 'Intense' for a brief presence", excerpt: lgbtq.context });

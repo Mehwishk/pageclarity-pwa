@@ -54,6 +54,9 @@ Rules:
 - Rate Sexual Content by the same standard for every couple: a same-sex couple holding hands or kissing gets the same Sexual Content rating as an opposite-sex couple doing the same.
 - You may also be given library subject headings and an encyclopedia excerpt about the book. Use them as evidence: a subject heading such as "Gay parents" or "Death" means that content is in the book. Use only what the excerpt says about this book; it can be incomplete, and it never overrides what you know for certain.
 - Base the analysis on what you actually know about this specific book. If you do not recognize it, or only know it vaguely, set known to false and confidence to "low", rely only on the provided description, and say in the summary that the analysis is limited. Never invent plot details.
+- Rate only content you know or have clear evidence is in this book. Never raise a rating for something the book "may", "might" or "could" contain: if you are not sure it is there, rate it None. A guess must never show up as a rating.
+- Substance Use means characters or people in the book using, abusing or being affected by alcohol, tobacco, vaping or drugs. Mentions of restaurants, bars as places, wineries, food or medicine in their ordinary sense are not Substance Use.
+- For nonfiction and reference books (guidebooks, cookbooks, science, history), rate what the book actually presents. Factual safety tips, ordinary history and practical information are None unless they describe the content of a category, such as violence or death in detail.
 - Give exactly two conversation starters.`;
 
 /** The user message for one book. Shared by the live endpoint and the batch script. */

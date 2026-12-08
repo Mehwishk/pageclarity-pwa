@@ -92,7 +92,7 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
   cache misses (`X-PageClarity-Cache: miss`) in localStorage `pageclarity-usage`; over the limit it sends `savedOnly: true` and
   /api/analyze serves saved books only (429 `phone_limit` otherwise). Clearing the browser resets it; real limits need accounts.
 - **Wording check:** `npm run audit-wording [-- --redo]` (GitHub Actions: "Check saved wording") lists saved analyses with
-  outdated or judgmental wording; `--redo` deletes them so they are analyzed again. No AI calls.
+  outdated or judgmental wording, or a rating above None that rests on a guess ("may mention"); `--redo` deletes them so they are analyzed again. No AI calls.
 - Env vars (see `.env.example`): `ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (all server only), optional `VITE_GOOGLE_BOOKS_KEY`, optional `VITE_API_BASE`, optional `VITE_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`.
 - The camera needs HTTPS and a real browser; it does not work inside the claude.ai preview link.
 
