@@ -161,7 +161,8 @@ the saved analysis (no API call). Empty state with a scan button. Tab bar at bot
 
 .settings-screen .settings-card .sensitivity-control .toggle-row
 
-**accessibility** 4 toggles: larger text, reduced motion, enhanced contrast, screen-reader detail. Applies CSS classes to \<html> immediately.
+**accessibility** 4 toggles: larger text (zooms .phone 115%), reduced motion (stops animations; the phone's own setting also
+applies), enhanced contrast (darker tokens), screen-reader detail (keeps the hidden `.sr-context` descriptions). CSS classes on \<html>, rules at the bottom of index.css.
 
 .accessibility-screen .accessibility-options .access-switch
 
@@ -196,6 +197,11 @@ Module helpers `readActiveProfile`, `readFlagSettings`, `fitFor` in App.tsx comp
 .compare-screen .compare-books .comparison-table .comparison-row .comparison-pick
 
 ## User Flow
+
+**Navigation:** `setScreen` in App mirrors screens into browser history, so the phone's Back button / swipe-back moves
+between screens and in-app back arrows call `goBack()` (the screen you came from). Pass-through screens (choose, guestSetup,
+loading, login, signup) are replaced by the next one so Back skips them; tab screens (home, history, settings) return to
+an earlier copy instead of stacking.
 
 HomeScan trigger → bookstore screen (camera) OR search field → startBookAnalysis()
 

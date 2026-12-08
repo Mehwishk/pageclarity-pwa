@@ -223,7 +223,7 @@ export async function unlockOwnerFromUrl(): Promise<boolean> {
   const code = url.searchParams.get("owner");
   if (!code) return false;
   url.searchParams.delete("owner");
-  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   try {
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
     const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");

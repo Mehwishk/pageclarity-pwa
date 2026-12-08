@@ -550,7 +550,7 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
         <section className={`clarity-strip fit-strip fit-${profile.score >= 85 ? "good" : profile.score >= 70 ? "mid" : "low"}`}>
           <p className="fit-explainer">How well this book matches {readerName}’s content preferences. Every book starts at 100. Points come off for content in the book, and twice as many for categories you flag.</p>
           <div className="fit-row">
-            <div className="fit-number"><small>Fit for {readerName}</small><span><b>{profile.score}</b>/100</span></div>
+            <div className="fit-number"><small>Fit for {readerName}</small><span><b>{profile.score}</b>/100</span><span className="sr-context">Fit score {profile.score} out of 100 for {readerName}: {profile.verdict}. {profile.emphasis.length ? `Highlighted: ${profile.emphasis.join(", ")}.` : "No categories reach your flag settings."}</span></div>
             <div className="fit-verdict"><strong>{profile.verdict}</strong><div className="fit-meter" aria-hidden="true"><i style={{ width: `${profile.score}%` }} /></div></div>
           </div>
         </section>
@@ -1423,8 +1423,48 @@ type AnalysisOutcome =
   | { kind: "lookupFailed"; message: string }
   | { kind: "done"; book: Book; analysis: Analysis | null; error: string | null };
 
+// Screens that are steps on the way somewhere: the next screen replaces them, so Back skips over them.
+const passThroughScreens: Screen[] = ["choose", "guestSetup", "loading", "login", "signup"];
+// Tab screens: going to one that is already open further back returns to it instead of stacking another copy.
+const tabScreens: Screen[] = ["home", "history", "settings"];
+
 export default function App() {
-  const [screen, setScreen] = useState<Screen>("home");
+  const [screen, setScreenState] = useState<Screen>("home");
+  // Screen history mirrored in the browser's history, so the phone's Back button and swipe-back
+  // move between screens (before, they left the app) and every in-app back arrow goes to the screen you came from.
+  const stackRef = useRef<Screen[]>(["home"]);
+  useEffect(() => {
+    window.history.replaceState({ pcScreen: "home", pcIndex: 0 }, "");
+    const onPop = (event: PopStateEvent) => {
+      const state = event.state as { pcScreen?: Screen; pcIndex?: number } | null;
+      if (!state?.pcScreen || typeof state.pcIndex !== "number") { stackRef.current = ["home"]; setScreenState("home"); return; }
+      const stack = stackRef.current.slice(0, state.pcIndex + 1);
+      stack[state.pcIndex] = state.pcScreen;
+      stackRef.current = stack;
+      setScreenState(state.pcScreen);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const setScreen = (next: Screen, options?: { replace?: boolean }) => {
+    const stack = stackRef.current;
+    const top = stack.length - 1;
+    if (stack[top] === next) return;
+    const earlier = tabScreens.includes(next) ? stack.lastIndexOf(next) : top >= 1 && stack[top - 1] === next ? top - 1 : -1;
+    if (earlier >= 0) { window.history.go(earlier - top); return; }
+    if (options?.replace || passThroughScreens.includes(stack[top])) {
+      stack[top] = next;
+      window.history.replaceState({ pcScreen: next, pcIndex: top }, "");
+    } else {
+      stack.push(next);
+      window.history.pushState({ pcScreen: next, pcIndex: top + 1 }, "");
+    }
+    setScreenState(next);
+  };
+  /** Back to the previous screen; `fallback` when this is the first screen opened. */
+  const goBack = (fallback: Screen = "home") => {
+    if (stackRef.current.length > 1) window.history.back(); else setScreen(fallback, { replace: true });
+  };
   // The owner's private link (?owner=...) unlocks the bigger testing allowance on this phone.
   useEffect(() => {
     unlockOwnerFromUrl().then((unlocked) => {
@@ -1550,7 +1590,7 @@ export default function App() {
     const query = book.isbn || `${book.title} ${book.authors.join(" ")}`;
     setPendingQuery(query);
     runAnalysis(query);
-    setScreen("loading");
+    setScreen("loading", { replace: true });
   };
 
   useEffect(() => {
@@ -1570,22 +1610,22 @@ export default function App() {
     <div className="app-shell">
       <div className="phone">
         {screen === "home" && <><Home onSearch={startBookAnalysis} onFind={findBook} onProfile={() => setScreen("settings")} onBookstore={() => setScreen("bookstore")} onLogin={() => setScreen("login")} onSignup={() => setScreen("signup")} /><TabBar active="home" navigate={setScreen} /></>}
-        {screen === "choose" && <BookChooser query={chooseQuery} onBack={() => setScreen("home")} onPick={(picked) => startBookAnalysis(`${picked.title} ${picked.authors[0] || ""}`.trim(), picked)} onLookupAnyway={() => startBookAnalysis(chooseQuery)} />}
-        {screen === "guestSetup" && <GuestSetup onBack={() => setScreen("home")} onContinue={() => setScreen("loading")} />}
-        {screen === "loading" && <Loading step={loadingStep} error={lookupError} onBack={() => { setLookupError(null); setScreen(returnScreen); }} />}
-        {screen === "results" && <Results book={book} analysis={analysis} analysisError={analysisError} onRetry={retryAnalysis} onBack={() => setScreen(resultsBack)} onScan={() => setScreen("bookstore")} onCompare={() => openCompare("results")} onFlag={() => { setContactContext("review"); setScreen("contact"); }} />}
+        {screen === "choose" && <BookChooser query={chooseQuery} onBack={() => goBack()} onPick={(picked) => startBookAnalysis(`${picked.title} ${picked.authors[0] || ""}`.trim(), picked)} onLookupAnyway={() => startBookAnalysis(chooseQuery)} />}
+        {screen === "guestSetup" && <GuestSetup onBack={() => goBack()} onContinue={() => setScreen("loading")} />}
+        {screen === "loading" && <Loading step={loadingStep} error={lookupError} onBack={() => { setLookupError(null); goBack(returnScreen); }} />}
+        {screen === "results" && <Results book={book} analysis={analysis} analysisError={analysisError} onRetry={retryAnalysis} onBack={() => goBack(resultsBack)} onScan={() => setScreen("bookstore")} onCompare={() => openCompare("results")} onFlag={() => { setContactContext("review"); setScreen("contact"); }} />}
         {screen === "history" && <History navigate={setScreen} onOpen={(entry) => openSaved(entry, "history")} />}
         {screen === "settings" && <SettingsOverview navigate={setScreen} addProfile={() => { setEditingProfileId(null); setScreen("profile"); }} editProfile={(id) => { setEditingProfileId(id); setScreen("profile"); }} onLogin={() => setScreen("login")} onSignup={() => setScreen("signup")} onSignOut={signOut} />}
         {screen === "profile" && <ProfileEditor navigate={setScreen} editId={editingProfileId} />}
-        {screen === "accessibility" && <AccessibilitySettings onBack={() => setScreen("settings")} />}
-        {screen === "privacy" && <PrivacySettings onBack={() => setScreen("settings")} onManageProfiles={() => setScreen("settings")} onAccountDeleted={() => setScreen("home")} onContact={() => { setContactContext("general"); setScreen("contact"); }} onPolicy={() => setScreen("privacyPolicy")} />}
-        {screen === "privacyPolicy" && <PrivacyPolicy onBack={() => setScreen("privacy")} />}
-        {screen === "sources" && <SourcesMethodology onBack={() => setScreen("settings")} onFlag={() => { setContactContext("review"); setScreen("contact"); }} />}
-        {screen === "contact" && <ContactPage context={contactContext} onBack={() => setScreen(contactContext === "review" ? "sources" : "privacy")} />}
-        {screen === "login" && <AuthScreen mode="login" onBack={() => setScreen("settings")} onSwitch={() => setScreen("signup")} onComplete={() => setScreen("settings")} />}
-        {screen === "signup" && <AuthScreen mode="signup" onBack={() => setScreen("settings")} onSwitch={() => setScreen("login")} onComplete={() => setScreen("settings")} />}
-        {screen === "bookstore" && <BookstoreMode onBack={() => setScreen("home")} onResults={() => (book ? setScreen("results") : startBookAnalysis())} onCompare={() => openCompare("bookstore")} onFound={startBookAnalysis} />}
-        {screen === "compare" && <Compare onBack={() => setScreen(compareBack)} onScan={() => setScreen("bookstore")} onOpen={(entry) => openSaved(entry, "compare")} />}
+        {screen === "accessibility" && <AccessibilitySettings onBack={() => goBack("settings")} />}
+        {screen === "privacy" && <PrivacySettings onBack={() => goBack("settings")} onManageProfiles={() => setScreen("settings")} onAccountDeleted={() => setScreen("home")} onContact={() => { setContactContext("general"); setScreen("contact"); }} onPolicy={() => setScreen("privacyPolicy")} />}
+        {screen === "privacyPolicy" && <PrivacyPolicy onBack={() => goBack("privacy")} />}
+        {screen === "sources" && <SourcesMethodology onBack={() => goBack("settings")} onFlag={() => { setContactContext("review"); setScreen("contact"); }} />}
+        {screen === "contact" && <ContactPage context={contactContext} onBack={() => goBack(contactContext === "review" ? "sources" : "privacy")} />}
+        {screen === "login" && <AuthScreen mode="login" onBack={() => goBack("settings")} onSwitch={() => setScreen("signup")} onComplete={() => setScreen("settings")} />}
+        {screen === "signup" && <AuthScreen mode="signup" onBack={() => goBack("settings")} onSwitch={() => setScreen("login")} onComplete={() => setScreen("settings")} />}
+        {screen === "bookstore" && <BookstoreMode onBack={() => goBack()} onResults={() => (book ? setScreen("results") : startBookAnalysis())} onCompare={() => openCompare("bookstore")} onFound={startBookAnalysis} />}
+        {screen === "compare" && <Compare onBack={() => goBack(compareBack)} onScan={() => setScreen("bookstore")} onOpen={(entry) => openSaved(entry, "compare")} />}
       </div>
     </div>
   );

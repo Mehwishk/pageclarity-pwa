@@ -5510,3 +5510,50 @@ html, body, #root, .app-shell { background: #2b2118; }
 .category-definitions .guide-levels { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 .category-definitions .guide-levels li { display: grid; grid-template-columns: 74px 1fr; gap: 8px; font-size: 12.5px; line-height: 1.4; color: var(--mid); }
 .category-definitions .guide-levels b { font-weight: 600; color: var(--ink); }
+
+/* ===== Accessibility preferences (classes on <html>, set in the Accessibility screen) ===== */
+/* Larger text: the app's sizes are in px, so scale the whole app frame (about 15%) and keep it one screen tall. */
+html.large-text .phone {
+  zoom: 1.15;
+  min-height: calc(100dvh / 1.15);
+}
+@media (max-width: 499px) {
+  html.large-text .sheet-layer > section,
+  html.large-text .sheet-layer > div {
+    max-height: calc(90dvh / 1.15);
+  }
+}
+
+/* Reduced motion: stop animations and transitions (also follows the phone's own setting). */
+html.reduced-motion *,
+html.reduced-motion *::before,
+html.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Enhanced contrast: darker text and borders, stronger focus outline. */
+html.high-contrast {
+  --ink: #000000;
+  --mid: #3d3024;
+  --rule: #8a7660;
+  --teal: #5e4527;
+  --mint: #efe2cf;
+}
+html.high-contrast button,
+html.high-contrast input,
+html.high-contrast select,
+html.high-contrast textarea { border-color: #8a7660; }
+html.high-contrast :focus-visible { outline: 3px solid #000; outline-offset: 2px; }
+
+/* Screen-reader detail off: drop the extra spoken descriptions. */
+html:not(.screen-reader-detail) .sr-context { display: none; }
