@@ -729,10 +729,31 @@ function ProfileEditor({ navigate, editId }: { navigate: (screen: Screen) => voi
 function SettingsOverview({ navigate, addProfile, editProfile, onLogin, onSignup, onSignOut }: { navigate: (screen: Screen) => void; addProfile: () => void; editProfile: (id: number) => void; onLogin: () => void; onSignup: () => void; onSignOut: () => void }) {
   type ProfileSummary = { id: number; name: string; age: string; values: string };
   const isAuthenticated = window.localStorage.getItem("pageclarity-authenticated") === "true";
-  const account: { name: string; email: string } | null = (() => {
+  const [account, setAccount] = useState<{ name: string; email: string } | null>(() => {
     if (!isAuthenticated) return null;
-    try { return JSON.parse(window.localStorage.getItem("pageclarity-account") || "null"); } catch { return null; }
-  })();
+    try {
+      const saved = JSON.parse(window.localStorage.getItem("pageclarity-account") || "null");
+      // Logging in used to save a sample name ("Sarah Mitchell"); replace it with one from the email.
+      if (saved?.name === "Sarah Mitchell") {
+        const fixed = { ...saved, name: nameFromEmail(saved.email || "") };
+        window.localStorage.setItem("pageclarity-account", JSON.stringify(fixed));
+        return fixed;
+      }
+      return saved;
+    } catch { return null; }
+  });
+  const [editingAccount, setEditingAccount] = useState(false);
+  const saveAccount = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const name = String(form.get("name") || "").trim();
+    const email = String(form.get("email") || "").trim();
+    if (!name || !email) return;
+    const updated = { name, email };
+    window.localStorage.setItem("pageclarity-account", JSON.stringify(updated));
+    setAccount(updated);
+    setEditingAccount(false);
+  };
   const [profiles, setProfiles] = useState<ProfileSummary[]>(() => {
     try {
       if (!isAuthenticated) return [];
@@ -771,10 +792,10 @@ function SettingsOverview({ navigate, addProfile, editProfile, onLogin, onSignup
     <main className="screen settings-overview">
       <div className="settings-overview-scroll">
         <header className="settings-heading"><span className="eyebrow">PAGECLARITY</span><h1>Your Account</h1></header>
-        {account ? <section className="parent-card">
+        {account ? <section className="parent-card" onClick={() => setEditingAccount(true)}>
           <div className="parent-avatar">{account.name.split(" ").map((part) => part.charAt(0)).join("").slice(0, 2).toUpperCase()}<i /></div>
           <div><span>Parent account</span><strong>{account.name}</strong><small>{account.email}</small></div>
-          <button aria-label="Edit parent information"><Icon name="chevron" /></button>
+          <button onClick={(event) => { event.stopPropagation(); setEditingAccount(true); }} aria-label="Edit your name and email"><Icon name="chevron" /></button>
         </section> : <section className="guest-account-card">
           <div><span className="eyebrow">OPTIONAL ACCOUNT</span><h2>Keep your family setup safe.</h2><p>Sync profiles and scan history across devices. Scanning always works without an account.</p></div>
           <div><button onClick={onSignup}>Create account</button><button onClick={onLogin}>Log in</button></div>
@@ -812,6 +833,20 @@ function SettingsOverview({ navigate, addProfile, editProfile, onLogin, onSignup
           <p>This removes their sensitivity settings from this device. Scan history will remain available.</p>
           <button className="destructive-button" onClick={confirmDelete}>Delete Child Profile</button>
           <button className="done-button" onClick={() => setDeleteProfile(null)}>Keep profile</button>
+        </section>
+      </div>}
+      {editingAccount && account && <div className="sheet-layer" onClick={() => setEditingAccount(false)}>
+        <section className="contact-sheet account-sheet" onClick={(event) => event.stopPropagation()}>
+          <button className="sheet-handle" onClick={() => setEditingAccount(false)} aria-label="Close" />
+          <span className="eyebrow">PARENT ACCOUNT</span>
+          <h2>Your details</h2>
+          <p>Saved only on this phone.</p>
+          <form onSubmit={saveAccount}>
+            <label className="auth-field"><span>Your name</span><input name="name" required defaultValue={account.name} placeholder="Parent or guardian name" autoComplete="name" /></label>
+            <label className="auth-field"><span>Email address</span><input name="email" required type="email" defaultValue={account.email} placeholder="you@example.com" autoComplete="email" /></label>
+            <PrimaryButton>Save</PrimaryButton>
+          </form>
+          <button className="done-button" onClick={() => setEditingAccount(false)}>Cancel</button>
         </section>
       </div>}
       {contactOpen && <div className="sheet-layer" onClick={() => setContactOpen(false)}>
@@ -994,6 +1029,13 @@ function ContactPage({ onBack, context }: { onBack: () => void; context: "review
   );
 }
 
+/** "aisha.khokhar@gmail.com" -> "Aisha Khokhar". A starting point the parent can edit. */
+function nameFromEmail(email: string) {
+  const local = email.split("@")[0] || "";
+  const words = local.replace(/[0-9]+/g, " ").split(/[._\-+\s]+/).filter(Boolean);
+  return words.length ? words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ") : "Parent";
+}
+
 function AuthScreen({ mode, onBack, onSwitch, onComplete }: { mode: "login" | "signup"; onBack: () => void; onSwitch: () => void; onComplete: (account: { name: string; email: string }) => void }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -1002,7 +1044,11 @@ function AuthScreen({ mode, onBack, onSwitch, onComplete }: { mode: "login" | "s
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!email || !password || (isSignup && !name)) return;
-    const account = { name: isSignup ? name : "Sarah Mitchell", email };
+    // Accounts live on this phone only, so logging in can't look up a name: keep the one saved
+    // for this email, or start from the email (the parent can change it in Settings).
+    const saved = (() => { try { return JSON.parse(window.localStorage.getItem("pageclarity-account") || "null"); } catch { return null; } })();
+    const loginName = saved?.email?.toLowerCase() === email.toLowerCase() && saved?.name && saved.name !== "Sarah Mitchell" ? saved.name : nameFromEmail(email);
+    const account = { name: isSignup ? name.trim() : loginName, email };
     if (isSignup) {
       window.localStorage.setItem("pageclarity-profiles", "[]");
       window.localStorage.setItem("pageclarity-active-profile", "0");

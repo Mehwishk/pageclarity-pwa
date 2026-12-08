@@ -5484,3 +5484,15 @@ html, body, #root, .app-shell { background: #2b2118; }
     overscroll-behavior: contain;
   }
 }
+
+/* ===== Edit parent details sheet ===== */
+.parent-card { cursor: pointer; }
+.account-sheet form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+}
+.account-sheet .done-button {
+  margin-top: 4px;
+}
