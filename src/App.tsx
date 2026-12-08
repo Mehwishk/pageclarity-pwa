@@ -529,11 +529,11 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
           {(analysis ? analysis.conversationStarters : ["Why does Charlotte choose to help Wilbur?", "How does the story help us think about saying goodbye?"]).map((question, index) => <button key={question}><span>{String(index + 1).padStart(2, "0")}</span>{question}</button>)}
         </section>
         {analysis ? <section className="trust-block">
-          <div><span className="trust-score">{confidenceLabel[analysis.confidence]}</span><span><strong>{confidenceLabel[analysis.confidence]} confidence</strong><small>{analysis.known ? "AI analysis generated just now" : "Limited: this book isn’t well known to the AI"}</small></span></div>
+          <div><span className="trust-score">{confidenceLabel[analysis.confidence]}</span><span><strong>{confidenceLabel[analysis.confidence]} confidence</strong><small>{analysis.known ? "AI analysis, saved and shared with every parent who checks this book" : "Limited: this book isn’t well known to the AI"}</small></span></div>
           <dl><div><dt>Edition</dt><dd>{[book?.publisher, book?.year].filter(Boolean).join(", ") || "Not listed"}</dd></div><div><dt>ISBN</dt><dd>{book?.isbn || "Not listed"}</dd></div><div><dt>Community</dt><dd>No reviews yet</dd></div></dl>
         </section> : <section className="trust-block">
-          <div><span className="trust-score">94%</span><span><strong>High confidence</strong><small>Analysis updated today</small></span></div>
-          <dl><div><dt>Edition</dt><dd>HarperCollins, 2012</dd></div><div><dt>Sources checked</dt><dd>6 trusted sources</dd></div><div><dt>Community</dt><dd>128 confirmations</dd></div></dl>
+          <div><span className="trust-score">Sample</span><span><strong>Example result</strong><small>Scan or search a book to see its real analysis</small></span></div>
+          <dl><div><dt>Edition</dt><dd>HarperCollins, 2012</dd></div><div><dt>Community</dt><dd>No reviews yet</dd></div></dl>
         </section>}
         </>}
         <aside className="result-disclaimer">
