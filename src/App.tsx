@@ -446,18 +446,18 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
     setFeedbackSent(true);
   };
   const [feedbackSent, setFeedbackSent] = useState(false);
-  const activeFamilyProfile = (() => {
+  // Every child profile on this phone, so the lens sheet can switch to another child.
+  const [childProfiles] = useState<FamilyProfile[]>(() => {
     try {
-      if (window.localStorage.getItem("pageclarity-authenticated") !== "true") return { id: 0, name: "Guest", age: "General", values: "Selective", sensitivities: {} };
+      if (window.localStorage.getItem("pageclarity-authenticated") !== "true") return [];
       const stored = JSON.parse(window.localStorage.getItem("pageclarity-profiles") || "[]");
-      const activeId = Number(window.localStorage.getItem("pageclarity-active-profile"));
-      if (activeId === 0) return { id: 0, name: "Guest", age: "General", values: "Selective", sensitivities: {} };
-      return stored.find((item: { id: number }) => item.id === activeId) || stored[0] || { id: 0, name: "Guest", age: "General", values: "Selective", sensitivities: {} };
+      return Array.isArray(stored) ? stored.map((item: FamilyProfile) => ({ ...item, values: normalizeValuesProfile(item.values) })) : [];
     } catch {
-      return { id: 0, name: "Guest", age: "General", values: "Selective", sensitivities: {} };
+      return [];
     }
-  })();
-  activeFamilyProfile.values = normalizeValuesProfile(activeFamilyProfile.values);
+  });
+  const [viewedId, setViewedId] = useState(() => Number(window.localStorage.getItem("pageclarity-active-profile")));
+  const activeFamilyProfile: FamilyProfile = viewedId === 0 ? guestProfile() : childProfiles.find((item) => item.id === viewedId) || childProfiles[0] || guestProfile();
   const guestContext: { age: string; sensitivities?: Record<string, unknown> } | null = (() => {
     if (activeFamilyProfile.name !== "Guest") return null;
     try { return JSON.parse(window.sessionStorage.getItem("pageclarity-guest-context") || "null"); } catch { return null; }
@@ -493,12 +493,27 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
     if (readerAge < bookAges[0]) return { tone: "older", text: `Written for older readers than ${who}` };
     return { tone: "fits", text: `Fits ${who}’s age` };
   })();
+  // The other children's own lenses: choosing one switches the whole result (fit, age fit) to that child.
+  const otherChildLenses = childProfiles.filter((child) => child.id !== activeFamilyProfile.id).map((child) => {
+    const emphasis = highlightsFor(readFlagSettings(child));
+    const score = analysis ? realScore(emphasis) : Math.max(64, 90 - emphasis.length * 3);
+    return { name: `${child.name}’s Profile`, short: `${child.values} · ${ageLabel(child)}`, score, verdict: realVerdict(score), emphasis, savedValues: child.values, childId: child.id as number | undefined };
+  });
   const profiles = [
-    { ...savedLens, name: activeFamilyProfile.name === "Guest" ? "Guest mode" : `${activeFamilyProfile.name}’s Profile`, short: activeFamilyProfile.name === "Guest" ? "Balanced defaults · No profile" : `${activeFamilyProfile.values} · Active child`, savedValues: activeFamilyProfile.values },
-    ...lensCatalog.map((item) => ({ ...item, savedValues: item.name })),
+    { ...savedLens, name: activeFamilyProfile.name === "Guest" ? "Guest mode" : `${activeFamilyProfile.name}’s Profile`, short: activeFamilyProfile.name === "Guest" ? "Balanced defaults · No profile" : `${activeFamilyProfile.values} · ${ageLabel(activeFamilyProfile)} · Active child`, savedValues: activeFamilyProfile.values, childId: undefined as number | undefined },
+    ...otherChildLenses,
+    ...lensCatalog.map((item) => ({ ...item, savedValues: item.name, childId: undefined as number | undefined })),
   ];
   const lensChanges = savedLens.emphasis.map((category) => ({ category, from: "Objective finding", to: "Reaches your flag setting" }));
-  const [profile, setProfile] = useState(profiles[0]);
+  const [lensName, setLensName] = useState<string | null>(null);
+  const profile = profiles.find((item) => item.name === lensName) || profiles[0];
+  const chooseLens = (item: (typeof profiles)[number]) => {
+    if (item.childId === undefined) { setLensName(item.name); return; }
+    // Another child: make them the active child (same as the switcher on Home) and view this book for them.
+    setViewedId(item.childId);
+    setLensName(null);
+    try { window.localStorage.setItem("pageclarity-active-profile", String(item.childId)); } catch { /* private mode */ }
+  };
   const [profileSheet, setProfileSheet] = useState(false);
   const [comparingProfiles, setComparingProfiles] = useState(false);
   return (
@@ -511,7 +526,7 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
             : <div className="book-cover"><span>CHARLOTTE’S</span><Icon name="sparkle" size={34} /><strong>WEB</strong><small>E. B. WHITE</small></div>}
           <div className="book-info"><span className="eyebrow">{book ? (analysis ? "ANALYSIS COMPLETE" : "BOOK FOUND") : "SAMPLE ANALYSIS"}</span><h1>{book ? book.title : <>Charlotte’s<br />Web</>}</h1><p>{book ? [displayAuthor, book.year].filter(Boolean).join(" · ") : "E. B. White · 1952"}</p>{(analysis || !book) && <span className="age-badge">{analysis ? `Best for ages ${analysis.ageRange}` : readerAge !== null ? `Viewed for age ${readerAge}` : "Best for ages 8–12"}</span>}{ageFit && <span className={`age-fit age-fit-${ageFit.tone}`}>{ageFit.text}</span>}</div>
         </section>
-        {activeFamilyProfile.name === "Guest" ? <div className="profile-lens guest-result-lens">
+        {activeFamilyProfile.name === "Guest" && childProfiles.length === 0 ? <div className="profile-lens guest-result-lens">
           <span><small>VIEWED THROUGH</small><strong>Guest choices</strong></span>
           <span className="lens-action">One-time settings</span>
         </div> : <button className="profile-lens" onClick={() => setProfileSheet(true)}>
@@ -590,7 +605,7 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
           {!comparingProfiles ? <>
             <p className="sheet-intro">The book’s facts stay the same. A profile only changes which findings receive emphasis.</p>
             <div className="profile-options">
-              {profiles.map((item) => <button className={profile.name === item.name ? "selected" : ""} key={item.name} onClick={() => setProfile(item)}>
+              {profiles.map((item) => <button className={profile.name === item.name ? "selected" : ""} key={item.name} onClick={() => chooseLens(item)}>
                 <span className="profile-initial">{item.name.charAt(0)}</span>
                 <span><strong>{item.name}</strong><small>{item.short} · {item.emphasis.length} highlights</small></span>
                 <b>{item.score}</b>

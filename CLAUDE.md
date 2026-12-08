@@ -144,7 +144,7 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
 
 .loading-screen .loader .loading-steps
 
-**results ✓** Book result: cover, clarity score, 6-tile content spectrum, editorial note, discussion starters, trust block, compare link. Bottom sheets: flag detail, profile lens switcher, feedback form.
+**results ✓** Book result: cover, clarity score, 6-tile content spectrum, editorial note, discussion starters, trust block, compare link. Bottom sheets: flag detail, profile lens switcher (lists the other child profiles too; picking one makes that child active and re-scores the book for them), feedback form.
 
 .results-screen .clarity-strip .spectrum .spectrum-tile .flag-sheet .profile-sheet
 
