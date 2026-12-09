@@ -5599,7 +5599,6 @@ html:not(.screen-reader-detail) .sr-context { display: none; }
   height: 38px;
   font-size: 16px;
   font-weight: 600;
-  background: #8a99a8;
   border: 2px solid var(--surface);
   box-shadow: 0 0 0 1.5px var(--teal);
 }
@@ -5621,3 +5620,7 @@ html:not(.screen-reader-detail) .sr-context { display: none; }
 .hero .reading-for b { color: var(--teal); font-weight: 600; }
 .hero .reading-for svg { color: var(--mid); }
 .hero .reading-for:hover { border-color: var(--teal); }
+/* The header initial uses the same color as the child's avatar in the switcher and on Profile. */
+.active-child-button.initial-only span.child-0 { background: var(--teal); }
+.active-child-button.initial-only span.child-1 { background: var(--sky); }
+.active-child-button.initial-only span.child-2 { background: var(--amber); }

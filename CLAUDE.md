@@ -107,6 +107,15 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
   /api/analyze serves saved books only (429 `phone_limit` otherwise). Clearing the browser resets it; real limits need accounts.
 - **Wording check:** `npm run audit-wording [-- --redo]` (GitHub Actions: "Check saved wording") lists saved analyses with
   outdated or judgmental wording (LGBTQ+ wording, and judging words like "objectionable" or "a clean read" in any text), or a rating above None that rests on a guess ("may mention"); `--redo` deletes them so they are analyzed again. No AI calls.
+- **Security:**
+  - `vercel.json` sends security headers on every response: CSP, nosniff, SAMEORIGIN, Referrer-Policy, a Permissions-Policy
+    with camera for this site only, and COOP. When the app needs a new outside host, add it to the CSP or it is blocked:
+    `connect-src` for fetch, `img-src` already allows any https image.
+  - The CSP allows the fonts `onload` handler by hash (`'unsafe-hashes' 'sha256-...'`). If that handler changes in
+    index.html, update the hash or fonts stop applying.
+  - `/api/analyze` saves a new analysis to the shared library only when `context.confirmed`, meaning Open Library
+    (title + author) or Wikipedia knows the book. Otherwise only the requester gets it, so a made-up book can't be
+    planted for everyone. The book details in the prompt are marked as data, not instructions.
 - Env vars (see `.env.example`): `ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (all server only), optional `VITE_GOOGLE_BOOKS_KEY`, optional `VITE_API_BASE`, optional `VITE_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`.
 - The camera needs HTTPS and a real browser; it does not work inside the claude.ai preview link.
 

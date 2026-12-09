@@ -6,7 +6,10 @@
 const USER_AGENT = "PageClarity/0.1 (https://pageclarity-pwa.vercel.app; children's book content guide)";
 const TIMEOUT_MS = 5000;
 
-export type BookContext = { subjects: string[]; encyclopedia?: string };
+// confirmed: a library catalog or encyclopedia knows this exact book (title, and author where given).
+// Only confirmed books are saved to the shared library, so a made-up title or a fake description
+// sent to the API can't end up in every parent's results.
+export type BookContext = { subjects: string[]; encyclopedia?: string; confirmed: boolean };
 
 async function getJson(url: string, retry = true): Promise<any> {
   const response = await fetch(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -23,19 +26,25 @@ const plain = (value: string) => value.toLowerCase().normalize("NFKD").replace(/
 const mainTitle = (title: string) => plain(title.split(/[(\[:]/)[0]).replace(/^(the|a|an) /, "");
 const lastName = (author?: string) => plain((author || "").includes(",") ? (author || "").split(",")[0] : (author || "").split(/\s+/).pop() || "");
 
-/** Library subject headings, e.g. "Gay parents", "Death -- Juvenile fiction". */
-export async function getSubjects(book: { title: string; authors: string[]; isbn?: string }): Promise<string[]> {
-  const fields = "fields=subject,title&limit=1";
+/** Library subject headings, e.g. "Gay parents", "Death -- Juvenile fiction", and whether Open Library has this book. */
+export async function getSubjects(book: { title: string; authors: string[]; isbn?: string }): Promise<{ subjects: string[]; found: boolean }> {
+  const fields = "fields=subject,title,author_name&limit=1";
   const url = book.isbn
     ? `https://openlibrary.org/search.json?q=isbn:${encodeURIComponent(book.isbn)}&${fields}`
     : `https://openlibrary.org/search.json?title=${encodeURIComponent(book.title)}${book.authors[0] ? `&author=${encodeURIComponent(book.authors[0])}` : ""}&${fields}`;
   try {
     const data = await getJson(url);
-    const subjects: string[] = data.docs?.[0]?.subject || [];
+    const doc = data.docs?.[0];
+    const subjects: string[] = doc?.subject || [];
+    const title = mainTitle(book.title);
+    const author = lastName(book.authors[0]);
+    const docTitle = mainTitle(doc?.title || "");
+    const found = Boolean(doc) && Boolean(title) && (docTitle === title || docTitle.startsWith(`${title} `) || title.startsWith(`${docTitle} `))
+      && (!author || ((doc.author_name || []) as string[]).some((name) => plain(name).includes(author)));
     // Long lists are mostly reading-level and award tags; keep the first 60, deduplicated.
-    return [...new Set(subjects.map((subject) => subject.trim()).filter(Boolean))].slice(0, 60);
+    return { subjects: [...new Set(subjects.map((subject) => subject.trim()).filter(Boolean))].slice(0, 60), found };
   } catch {
-    return [];
+    return { subjects: [], found: false };
   }
 }
 
@@ -77,6 +86,6 @@ export async function getEncyclopedia(book: { title: string; authors: string[] }
 }
 
 export async function getBookContext(book: { title: string; authors: string[]; isbn?: string }): Promise<BookContext> {
-  const [subjects, encyclopedia] = await Promise.all([getSubjects(book), getEncyclopedia(book)]);
-  return { subjects, encyclopedia };
+  const [catalog, encyclopedia] = await Promise.all([getSubjects(book), getEncyclopedia(book)]);
+  return { subjects: catalog.subjects, encyclopedia, confirmed: catalog.found || Boolean(encyclopedia) };
 }

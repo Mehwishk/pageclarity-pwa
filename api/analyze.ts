@@ -63,7 +63,13 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const analysis = normalizeAnalysis(response.parsed_output);
-    await saveAnalyses([{ book_key: key, title: book.title, author: book.authors[0] || "", isbn: book.isbn, analysis, model: response.model, source: "live" }]);
+    // Shared with every parent only when a catalog or encyclopedia confirms the book exists;
+    // otherwise only this request gets the result (it can't be used to plant a fake result).
+    if (context.confirmed) {
+      await saveAnalyses([{ book_key: key, title: book.title, author: book.authors[0] || "", isbn: book.isbn, analysis, model: response.model, source: "live" }]);
+    } else {
+      console.warn(`not saved (book not confirmed by a catalog): ${key}`);
+    }
     return Response.json(analysis, { headers: { "X-PageClarity-Cache": "miss" } });
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) {

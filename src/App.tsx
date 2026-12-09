@@ -146,7 +146,7 @@ function Home({ onSearch, onFind, onProfile, onBookstore, onLogin, onSignup, nav
         <Logo />
         {/* Signed in: the active child as an initial (tap to switch; the name shows in "Reading for" below), or "Add child" before the first profile. */}
         {activeChild ? <button className="active-child-button initial-only" onClick={() => setSwitcherOpen(true)} title={activeChild.name} aria-label={`Switch active child. Currently ${activeChild.name}`}>
-          <span>{activeChild.name.charAt(0).toUpperCase()}</span>
+          <span className={`child-${Math.max(0, profiles.indexOf(activeChild)) % 3}`}>{activeChild.name.charAt(0).toUpperCase()}</span>
         </button> : signedIn ? <button className="active-child-button" onClick={() => setSwitcherOpen(true)} aria-label="Add a child profile">
           <span><Icon name="user" size={15} /></span><strong>Add child</strong><Icon name="chevron" size={14} />
         </button> : <div className="guest-entry"><div className="active-child-button guest" aria-label="Guest mode"><span><Icon name="user" size={15} /></span><strong>Guest</strong></div><div className="guest-auth-links"><button onClick={onSignup}>Create account</button><i>or</i><button onClick={onLogin}>Log in</button></div></div>}
