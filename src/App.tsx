@@ -132,7 +132,8 @@ function Home({ onSearch, onFind, onProfile, onBookstore, onLogin, onSignup }: {
   });
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const signedIn = window.localStorage.getItem("pageclarity-authenticated") === "true";
-  const activeChild = activeId === 0 ? null : profiles.find((item) => item.id === activeId) || profiles[0] || null;
+  // Signed in: always a child (the last one picked); guest mode is only for signed-out parents or before the first profile.
+  const activeChild = profiles.find((item) => item.id === activeId) || profiles[0] || null;
   const switchChild = (id: number) => {
     setActiveId(id);
     window.localStorage.setItem("pageclarity-active-profile", String(id));
@@ -142,9 +143,9 @@ function Home({ onSearch, onFind, onProfile, onBookstore, onLogin, onSignup }: {
     <main className="screen home-screen">
       <header className="home-header">
         <Logo />
-        {/* Signed in: always the child switcher (it also offers guest mode), never "Create account / Log in". */}
-        {activeChild || signedIn ? <button className="active-child-button" onClick={() => setSwitcherOpen(true)} aria-label={`Switch active child. Currently ${activeChild?.name || "guest mode"}`}>
-          <span>{activeChild ? activeChild.name.charAt(0).toUpperCase() : <Icon name="user" size={15} />}</span><strong>{activeChild?.name || "Guest"}</strong><Icon name="chevron" size={14} />
+        {/* Signed in: the child switcher (or "Add child" before the first profile), never "Create account / Log in". */}
+        {activeChild || signedIn ? <button className="active-child-button" onClick={() => setSwitcherOpen(true)} aria-label={activeChild ? `Switch active child. Currently ${activeChild.name}` : "Add a child profile"}>
+          <span>{activeChild ? activeChild.name.charAt(0).toUpperCase() : <Icon name="user" size={15} />}</span><strong>{activeChild?.name || "Add child"}</strong><Icon name="chevron" size={14} />
         </button> : <div className="guest-entry"><div className="active-child-button guest" aria-label="Guest mode"><span><Icon name="user" size={15} /></span><strong>Guest</strong></div><div className="guest-auth-links"><button onClick={onSignup}>Create account</button><i>or</i><button onClick={onLogin}>Log in</button></div></div>}
       </header>
       <section className="hero">
@@ -188,15 +189,10 @@ function Home({ onSearch, onFind, onProfile, onBookstore, onLogin, onSignup }: {
           <p>Book results will use the selected child’s content preferences.</p>
           <div className="switcher-profiles">
             {profiles.length === 0 && <div className="no-profiles"><span><Icon name="user" /></span><strong>You’re scanning as a guest</strong><p>You can scan any book now. Create a profile whenever you want personalized guidance.</p></div>}
-            {profiles.length > 0 && <button className={activeId === 0 ? "selected guest-choice" : "guest-choice"} onClick={() => switchChild(0)}>
-              <span className="child-avatar guest-avatar"><Icon name="user" size={18} /></span>
-              <span><strong>Guest mode</strong><small>Balanced defaults · Nothing personalized</small></span>
-              {activeId === 0 ? <Icon name="check" /> : <Icon name="chevron" />}
-            </button>}
-            {profiles.map((item, index) => <button className={activeId === item.id ? "selected" : ""} key={item.id} onClick={() => switchChild(item.id)}>
+            {profiles.map((item, index) => <button className={activeChild?.id === item.id ? "selected" : ""} key={item.id} onClick={() => switchChild(item.id)}>
               <span className={`child-avatar child-${index % 3}`}>{item.name.charAt(0).toUpperCase()}</span>
               <span><strong>{item.name}</strong><small>{ageLabel(item)} · {item.values} lens</small></span>
-              {activeId === item.id ? <Icon name="check" /> : <Icon name="chevron" />}
+              {activeChild?.id === item.id ? <Icon name="check" /> : <Icon name="chevron" />}
             </button>)}
           </div>
           <button className="manage-profiles" onClick={onProfile}><Icon name={profiles.length ? "settings" : "user"} size={17} /> {profiles.length ? "Manage or add profiles" : "Create your first profile"}</button>
@@ -360,7 +356,6 @@ function readActiveProfile(): FamilyProfile {
     if (window.localStorage.getItem("pageclarity-authenticated") !== "true") return guestProfile();
     const stored = JSON.parse(window.localStorage.getItem("pageclarity-profiles") || "[]");
     const activeId = Number(window.localStorage.getItem("pageclarity-active-profile"));
-    if (activeId === 0) return guestProfile();
     const found = stored.find((item: { id: number }) => item.id === activeId) || stored[0];
     return found ? { ...found, values: normalizeValuesProfile(found.values) } : guestProfile();
   } catch {
@@ -459,7 +454,7 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
     }
   });
   const [viewedId, setViewedId] = useState(() => Number(window.localStorage.getItem("pageclarity-active-profile")));
-  const activeFamilyProfile: FamilyProfile = viewedId === 0 ? guestProfile() : childProfiles.find((item) => item.id === viewedId) || childProfiles[0] || guestProfile();
+  const activeFamilyProfile: FamilyProfile = childProfiles.find((item) => item.id === viewedId) || childProfiles[0] || guestProfile();
   const guestContext: { age: string; sensitivities?: Record<string, unknown> } | null = (() => {
     if (activeFamilyProfile.name !== "Guest") return null;
     try { return JSON.parse(window.sessionStorage.getItem("pageclarity-guest-context") || "null"); } catch { return null; }
@@ -813,7 +808,10 @@ function SettingsOverview({ navigate, addProfile, editProfile, onLogin, onSignup
       return [];
     }
   });
-  const [activeId, setActiveId] = useState<number>(() => Number(window.localStorage.getItem("pageclarity-active-profile")) || profiles[0]?.id || 0);
+  const [activeId, setActiveId] = useState<number>(() => {
+    const stored = Number(window.localStorage.getItem("pageclarity-active-profile"));
+    return profiles.some((item) => item.id === stored) ? stored : profiles[0]?.id || 0;
+  });
   const [deleteProfile, setDeleteProfile] = useState<ProfileSummary | null>(null);
   const [contactOpen, setContactOpen] = useState(false);
   const [contactSent, setContactSent] = useState(false);
@@ -1553,16 +1551,15 @@ export default function App() {
     try {
       const isAuthenticated = window.localStorage.getItem("pageclarity-authenticated") === "true";
       const profiles = JSON.parse(window.localStorage.getItem("pageclarity-profiles") || "[]");
-      const active = window.localStorage.getItem("pageclarity-active-profile");
-      setScreen(!isAuthenticated || active === "0" || profiles.length === 0 ? "guestSetup" : "loading");
+      setScreen(!isAuthenticated || profiles.length === 0 ? "guestSetup" : "loading");
     } catch {
       setScreen("guestSetup");
     }
   };
 
   const signOut = () => {
+    // Keep the last picked child, so logging back in shows them again.
     window.localStorage.removeItem("pageclarity-authenticated");
-    window.localStorage.setItem("pageclarity-active-profile", "0");
     window.sessionStorage.removeItem("pageclarity-guest-context");
     setScreen("home");
   };

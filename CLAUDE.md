@@ -225,7 +225,8 @@ profile editorCreate/edit child profile → saved to localStorage pageclarity-pr
 pageclarity-authenticated   "true" / null
 pageclarity-account         JSON: { name, email }
 pageclarity-profiles        JSON array: [{ id, name, ageYears, ageSetOn, values, sensitivities }]  (old: age "7–8 years")
-pageclarity-active-profile  String number (profile id, "0" = guest)
+pageclarity-active-profile  String number: the last picked child. Signed in with profiles there is no guest mode (a missing
+                            or "0" id falls back to the first child); signing out keeps it so logging in shows that child again
 pageclarity-accessibility   JSON: { largeText, reducedMotion, highContrast, screenReader }
 pageclarity-history         JSON array (newest first, max 50): [{ key, book, analysis, savedAt }]  <- src/history.ts
 pageclarity-compare         JSON array of history keys in the compare tray (max 3)
