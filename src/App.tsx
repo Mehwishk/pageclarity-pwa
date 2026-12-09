@@ -131,6 +131,7 @@ function Home({ onSearch, onFind, onProfile, onBookstore, onLogin, onSignup }: {
     return stored !== null ? Number(stored) : profiles[0]?.id || 0;
   });
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const signedIn = window.localStorage.getItem("pageclarity-authenticated") === "true";
   const activeChild = activeId === 0 ? null : profiles.find((item) => item.id === activeId) || profiles[0] || null;
   const switchChild = (id: number) => {
     setActiveId(id);
@@ -141,7 +142,8 @@ function Home({ onSearch, onFind, onProfile, onBookstore, onLogin, onSignup }: {
     <main className="screen home-screen">
       <header className="home-header">
         <Logo />
-        {activeChild ? <button className="active-child-button" onClick={() => setSwitcherOpen(true)} aria-label={`Switch active child. Currently ${activeChild.name}`}>
+        {/* Signed in: always the child switcher (it also offers guest mode), never "Create account / Log in". */}
+        {activeChild || signedIn ? <button className="active-child-button" onClick={() => setSwitcherOpen(true)} aria-label={`Switch active child. Currently ${activeChild?.name || "guest mode"}`}>
           <span>{activeChild ? activeChild.name.charAt(0).toUpperCase() : <Icon name="user" size={15} />}</span><strong>{activeChild?.name || "Guest"}</strong><Icon name="chevron" size={14} />
         </button> : <div className="guest-entry"><div className="active-child-button guest" aria-label="Guest mode"><span><Icon name="user" size={15} /></span><strong>Guest</strong></div><div className="guest-auth-links"><button onClick={onSignup}>Create account</button><i>or</i><button onClick={onLogin}>Log in</button></div></div>}
       </header>
@@ -1098,6 +1100,15 @@ function AuthScreen({ mode, onBack, onSwitch, onComplete }: { mode: "login" | "s
     if (isSignup) {
       window.localStorage.setItem("pageclarity-profiles", "[]");
       window.localStorage.setItem("pageclarity-active-profile", "0");
+    } else {
+      // Signing out switches to guest mode; logging back in picks the first child again.
+      try {
+        const profiles = JSON.parse(window.localStorage.getItem("pageclarity-profiles") || "[]");
+        const active = Number(window.localStorage.getItem("pageclarity-active-profile") || "0");
+        if (Array.isArray(profiles) && profiles.length && !profiles.some((item: { id: number }) => item.id === active)) {
+          window.localStorage.setItem("pageclarity-active-profile", String(profiles[0].id));
+        }
+      } catch { /* keep guest mode */ }
     }
     window.localStorage.setItem("pageclarity-account", JSON.stringify(account));
     window.localStorage.setItem("pageclarity-authenticated", "true");
