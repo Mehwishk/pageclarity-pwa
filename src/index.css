@@ -5586,3 +5586,38 @@ html:not(.screen-reader-detail) .sr-context { display: none; }
   font-weight: 600;
   border-bottom-color: var(--teal);
 }
+
+/* ===== Home: active child as an initial in the header + "Reading for <name>" pill above the headline ===== */
+.active-child-button.initial-only {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+.active-child-button.initial-only span {
+  width: 38px;
+  height: 38px;
+  font-size: 16px;
+  font-weight: 600;
+  background: #8a99a8;
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1.5px var(--teal);
+}
+.active-child-button.initial-only:hover span { box-shadow: 0 0 0 2.5px var(--teal); }
+.hero .reading-for {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  margin-bottom: 14px;
+  padding: 6px 10px 6px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--surface);
+  font: 500 13px var(--font-sans);
+  color: var(--mid);
+  cursor: pointer;
+}
+.hero .reading-for b { color: var(--teal); font-weight: 600; }
+.hero .reading-for svg { color: var(--mid); }
+.hero .reading-for:hover { border-color: var(--teal); }

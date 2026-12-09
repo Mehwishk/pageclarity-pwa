@@ -144,14 +144,18 @@ function Home({ onSearch, onFind, onProfile, onBookstore, onLogin, onSignup, nav
     <main className="screen home-screen">
       <header className="home-header">
         <Logo />
-        {/* Signed in: the child switcher (or "Add child" before the first profile), never "Create account / Log in". */}
-        {activeChild || signedIn ? <button className="active-child-button" onClick={() => setSwitcherOpen(true)} aria-label={activeChild ? `Switch active child. Currently ${activeChild.name}` : "Add a child profile"}>
-          <span>{activeChild ? activeChild.name.charAt(0).toUpperCase() : <Icon name="user" size={15} />}</span><strong>{activeChild?.name || "Add child"}</strong><Icon name="chevron" size={14} />
+        {/* Signed in: the active child as an initial (tap to switch; the name shows in "Reading for" below), or "Add child" before the first profile. */}
+        {activeChild ? <button className="active-child-button initial-only" onClick={() => setSwitcherOpen(true)} title={activeChild.name} aria-label={`Switch active child. Currently ${activeChild.name}`}>
+          <span>{activeChild.name.charAt(0).toUpperCase()}</span>
+        </button> : signedIn ? <button className="active-child-button" onClick={() => setSwitcherOpen(true)} aria-label="Add a child profile">
+          <span><Icon name="user" size={15} /></span><strong>Add child</strong><Icon name="chevron" size={14} />
         </button> : <div className="guest-entry"><div className="active-child-button guest" aria-label="Guest mode"><span><Icon name="user" size={15} /></span><strong>Guest</strong></div><div className="guest-auth-links"><button onClick={onSignup}>Create account</button><i>or</i><button onClick={onLogin}>Log in</button></div></div>}
       </header>
       <TabBar active="home" navigate={navigate} />
       <section className="hero">
-        <span className="eyebrow">YOUR FAMILY READING GUIDE</span>
+        {activeChild
+          ? <button className="reading-for" onClick={() => setSwitcherOpen(true)} aria-label={`Reading for ${activeChild.name}. Switch child`}>Reading for <b>{activeChild.name}</b><Icon name="chevron" size={13} /></button>
+          : <span className="eyebrow">YOUR FAMILY READING GUIDE</span>}
         <h1>Look beyond<br />the <em>cover.</em></h1>
         <p>Instant context for the stories your child wants to read.</p>
       </section>

@@ -132,7 +132,8 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
 
 ## Screen Map — All Screens & Components
 
-**home** Logo, hero, scan trigger, ISBN search field, "On parents' shelves" chips. Thin tab bar (Home / History / Profile) at the top, under the header.
+**home** Logo with the active child's initial in the corner (tap to switch), "Reading for <name> ›" pill above the headline
+(also opens the switcher; signed out it shows "Your family reading guide"), hero, scan trigger, ISBN search field, "On parents' shelves" chips. Thin tab bar (Home / History / Profile) at the top, under the header.
 
 .home-screen .home-header .hero .scan-stage .finder .shelf-section
 
