@@ -11,6 +11,7 @@
     "library": "tsx --env-file-if-exists=.env.local scripts/library.ts",
     "reports": "tsx --env-file-if-exists=.env.local scripts/reports.ts",
     "audit-wording": "tsx --env-file-if-exists=.env.local scripts/audit-wording.ts",
+    "scans": "tsx --env-file-if-exists=.env.local scripts/scans.ts",
     "typecheck": "tsc --noEmit && tsc -p api && tsc -p scripts"
   },
   "dependencies": {

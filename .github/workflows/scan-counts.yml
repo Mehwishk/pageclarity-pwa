@@ -1,0 +1,31 @@
+name: Book checks per phone
+
+# Free (no AI calls). Shows how many books each phone has checked, on the run's summary page.
+# Run it from GitHub: Actions -> Book checks per phone -> Run workflow.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  scan-counts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: |
+          set -o pipefail
+          npm run --silent scans | tee scans.txt
+          {
+            echo "## Book checks per phone"
+            echo '```'
+            cat scans.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

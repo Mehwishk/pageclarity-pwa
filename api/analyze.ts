@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { bookKey, countLiveAnalyses, getCachedAnalysis, saveAnalyses } from "./_lib/cache.js";
+import { bookKey, cleanDeviceId, countLiveAnalyses, getCachedAnalysis, recordScan, saveAnalyses, type ScanResult } from "./_lib/cache.js";
 import { verifyHuman } from "./_lib/turnstile.js";
 import { getBookContext } from "./_lib/context.js";
 import { AnalysisSchema, BookInputSchema, MODEL, SYSTEM_PROMPT, analysisUserMessage, client, normalizeAnalysis } from "./_lib/claude.js";
@@ -25,13 +25,20 @@ export async function POST(request: Request): Promise<Response> {
   const book = parsedBook.data;
 
   const key = bookKey(book.title, book.authors);
+  // Count the check for this phone (random ID from the app; nothing about the parent or child).
+  const deviceId = cleanDeviceId((body as { deviceId?: unknown }).deviceId);
+  const count = (result: ScanResult) => deviceId ? recordScan({ device_id: deviceId, book_key: key, title: book.title, author: book.authors[0] || "", result }) : Promise.resolve();
   const cached = await getCachedAnalysis(key);
   // Saved results get the same tidying as new ones (ratings that agree, a plain age range).
-  if (cached) return Response.json(normalizeAnalysis(cached), { headers: { "X-PageClarity-Cache": "hit" } });
+  if (cached) {
+    await count("saved");
+    return Response.json(normalizeAnalysis(cached), { headers: { "X-PageClarity-Cache": "hit" } });
+  }
 
   // The phone has used its monthly allowance of new books (testing limit, counted on the phone):
   // books already in the library above are still served, new ones are not analyzed.
   if ((body as { savedOnly?: unknown }).savedOnly === true) {
+    await count("limit");
     return Response.json({ code: "phone_limit", error: "You’ve checked this month’s limit of new books on this phone. Books other parents have already checked still work, and your limit resets next month." }, { status: 429 });
   }
 
@@ -70,6 +77,7 @@ export async function POST(request: Request): Promise<Response> {
     } else {
       console.warn(`not saved (book not confirmed by a catalog): ${key}`);
     }
+    await count(context.confirmed ? "new" : "not_saved");
     return Response.json(analysis, { headers: { "X-PageClarity-Cache": "miss" } });
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) {

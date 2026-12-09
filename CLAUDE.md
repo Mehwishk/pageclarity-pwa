@@ -107,6 +107,11 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
   /api/analyze serves saved books only (429 `phone_limit` otherwise). Clearing the browser resets it; real limits need accounts.
 - **Wording check:** `npm run audit-wording [-- --redo]` (GitHub Actions: "Check saved wording") lists saved analyses with
   outdated or judgmental wording (LGBTQ+ wording, and judging words like "objectionable" or "a clean read" in any text), or a rating above None that rests on a guess ("may mention"); `--redo` deletes them so they are analyzed again. No AI calls.
+- **Book checks per phone:** the app sends a random phone ID (`getDeviceId()` in bookService.ts, localStorage
+  `pageclarity-device`) with each /api/analyze request. The server records it with the book key and result (saved / new /
+  not_saved / limit) in Supabase table `scan_events`; no name, email, child data or IP is stored. Invalid IDs aren't recorded.
+  Counting never fails a request. To see the counts, run `npm run scans` or the GitHub Action "Book checks per phone".
+  Deleting the account in Privacy also deletes the phone ID. The table must be created once from `supabase/schema.sql`.
 - **Security:**
   - `vercel.json` sends security headers on every response: CSP, nosniff, SAMEORIGIN, Referrer-Policy, a Permissions-Policy
     with camera for this site only, and COOP. When the app needs a new outside host, add it to the CSP or it is blocked:
@@ -241,6 +246,7 @@ pageclarity-accessibility   JSON: { largeText, reducedMotion, highContrast, scre
 pageclarity-history         JSON array (newest first, max 50): [{ key, book, analysis, savedAt }]  <- src/history.ts
 pageclarity-compare         JSON array of history keys in the compare tray (max 3)
 pageclarity-usage           JSON: { month: "YYYY-MM", newBooks }  <- per-phone monthly allowance
+pageclarity-device          random UUID for this phone, sent with book checks (scan counts); removed on account delete
 
 sessionStorage:
 pageclarity-guest-context   JSON: { age: "9", sensitivities }  ← guest one-time setup
@@ -309,7 +315,13 @@ shown to parents as "LGBTQ+ Themes". Keep all user-facing wording neutral and re
 - **Later:** make the contact form (ContactPage) and contact sheet actually send messages (e.g. Supabase table or email);
   today they only show a confirmation
 - Turn on the Turnstile keys before public launch (see .env.example); per-IP rate limiting is still open
-- ~~Supabase result caching~~ — done. Still to do with Supabase: real auth, sync profiles across devices
+- ~~Supabase result caching~~ — done. Still to do with Supabase: sync profiles across devices
+- **TO DO: real sign-in** (before public launch). Today login/signup only exists on the phone (localStorage, no password
+  check). Use Supabase Auth: email + password with email verification, or magic links. Then:
+  - move child profiles to the server only after a privacy review (COPPA),
+  - link scan counts to the account instead of the phone,
+  - enforce the monthly allowance per account on the server instead of in localStorage,
+  - add a real delete-account that also removes server data.
 - COPPA compliance audit — no child PII collected or stored server-side
 - ~~Connect **pageclarity.app** domain~~ — done (Namecheap DNS -> Vercel; pageclarity.app redirects to www.pageclarity.app).
   The Turnstile widget must list both hostnames, or the human check fails on the domain.

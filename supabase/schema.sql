@@ -31,3 +31,20 @@ create table if not exists public.book_reports (
 );
 create index if not exists book_reports_book_key on public.book_reports (book_key);
 alter table public.book_reports enable row level security;
+
+-- Book checks per phone. device_id is a random ID the app makes on each phone (no name,
+-- email, child details or IP address). Used to count how many books each phone checks.
+-- result: saved = already in the library, new = analyzed and saved, not_saved = analyzed for
+-- this phone only (book not confirmed by a catalog), limit = phone over its monthly allowance.
+create table if not exists public.scan_events (
+  id         bigint generated always as identity primary key,
+  device_id  uuid not null,
+  book_key   text not null,
+  title      text not null,
+  author     text,
+  result     text not null check (result in ('saved', 'new', 'not_saved', 'limit')),
+  created_at timestamptz not null default now()
+);
+create index if not exists scan_events_device on public.scan_events (device_id);
+create index if not exists scan_events_created on public.scan_events (created_at);
+alter table public.scan_events enable row level security;

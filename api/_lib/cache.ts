@@ -179,3 +179,38 @@ export async function deleteAnalyses(keys: string[]): Promise<void> {
     if (error) throw new Error(`delete failed: ${error.message}`);
   }
 }
+
+// ----- Book checks per phone (table scan_events) -----
+
+export type ScanResult = "saved" | "new" | "not_saved" | "limit";
+export type ScanRow = { device_id: string; book_key: string; title: string; author: string; result: ScanResult };
+const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The phone's random ID if it looks right, else null (then nothing is recorded). */
+export function cleanDeviceId(value: unknown): string | null {
+  return typeof value === "string" && DEVICE_ID.test(value) ? value.toLowerCase() : null;
+}
+
+/** Records one book check. Never fails the request: counting is a nice-to-have. */
+export async function recordScan(row: ScanRow): Promise<void> {
+  const client = db();
+  if (!client) return;
+  try {
+    const { error } = await client.from("scan_events").insert(row);
+    if (error) console.error("scan count failed", error.message);
+  } catch (error) {
+    console.error("scan count failed", error);
+  }
+}
+
+export async function listScans(): Promise<(ScanRow & { created_at: string })[]> {
+  const client = db();
+  if (!client) throw new Error("SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing.");
+  const rows: (ScanRow & { created_at: string })[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await client.from("scan_events").select("device_id,book_key,title,author,result,created_at").order("created_at", { ascending: false }).range(from, from + 999);
+    if (error) throw new Error(`scan read failed: ${error.message}${/relation|does not exist|schema cache/i.test(error.message) ? " (run the scan_events part of supabase/schema.sql in Supabase -> SQL Editor)" : ""}`);
+    rows.push(...(data as (ScanRow & { created_at: string })[]));
+    if (!data || data.length < 1000 || rows.length >= 50000) return rows;
+  }
+}

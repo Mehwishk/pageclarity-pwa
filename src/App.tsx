@@ -978,6 +978,7 @@ function PrivacySettings({ onBack, onManageProfiles, onAccountDeleted, onContact
       account: JSON.parse(window.localStorage.getItem("pageclarity-account") || "null"),
       profiles: JSON.parse(window.localStorage.getItem("pageclarity-profiles") || "[]"),
       activeProfile: window.localStorage.getItem("pageclarity-active-profile"),
+      phoneId: window.localStorage.getItem("pageclarity-device"),
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const link = document.createElement("a");
@@ -987,7 +988,8 @@ function PrivacySettings({ onBack, onManageProfiles, onAccountDeleted, onContact
     URL.revokeObjectURL(url);
   };
   const deleteAccount = () => {
-    ["pageclarity-account", "pageclarity-authenticated", "pageclarity-profiles", "pageclarity-active-profile"].forEach((key) => window.localStorage.removeItem(key));
+    // The phone ID goes too: future checks get a new random ID that isn't linked to past ones.
+    ["pageclarity-account", "pageclarity-authenticated", "pageclarity-profiles", "pageclarity-active-profile", "pageclarity-device"].forEach((key) => window.localStorage.removeItem(key));
     window.sessionStorage.removeItem("pageclarity-guest-context");
     onAccountDeleted();
   };
@@ -998,13 +1000,13 @@ function PrivacySettings({ onBack, onManageProfiles, onAccountDeleted, onContact
         <div className="privacy-intro"><span className="eyebrow">PRIVACY, MADE CLEAR</span><h1>Your data, your control.</h1><p>PageClarity stores only what’s needed to protect your family’s reading experience. Here’s exactly what we have and how to manage it.</p></div>
         <section className="privacy-explainer">
           <div><span><Icon name="user" /></span><div><h2>What’s stored on your device</h2><p>Your account details, child profiles, content settings, and scan history are saved only on this device. They aren’t sent to our servers.</p></div></div>
-          <div><span><Icon name="scan" /></span><div><h2>What’s sent to our servers</h2><p>When you check a book, we send only the book’s details (title, author, ISBN) to look it up and describe its content. Nothing about you or your child is sent with it, and the lookup isn’t linked to your identity.</p></div></div>
+          <div><span><Icon name="scan" /></span><div><h2>What’s sent to our servers</h2><p>When you check a book, we send the book’s details (title, author, ISBN) to look it up and describe its content, with a random ID for this phone so we can count how many books are checked from each phone. Nothing about you or your child is sent, and the ID isn’t linked to your name or email. Deleting your account here gives the phone a new ID.</p></div></div>
         </section>
         <section className="never-sell"><Icon name="check" /><div><h2>We never sell your data.</h2><p>PageClarity does not share, sell, or monetize any information about you or your family.</p></div></section>
         <section className="data-actions">
           <div className="settings-section-heading"><div><span className="eyebrow">YOUR CONTROLS</span><h2>Manage your data</h2></div></div>
           <button onClick={() => { clearHistory(); setHistoryDeleted(true); }}><span><Icon name="clock" /></span><div><strong>{historyDeleted ? "Scan history deleted" : "Delete scan history"}</strong><small>{historyDeleted ? "History has been removed from this device" : "Remove all previously scanned books"}</small></div>{historyDeleted ? <Icon name="check" /> : <Icon name="chevron" />}</button>
-          <button onClick={onManageProfiles}><span><Icon name="user" /></span><div><strong>Delete a child profile</strong><small>Choose a profile from Your Account</small></div><Icon name="chevron" /></button>
+          <button onClick={onManageProfiles}><span><Icon name="user" /></span><div><strong>Delete a child profile</strong><small>Choose a profile from Your Profile</small></div><Icon name="chevron" /></button>
           <button onClick={exportData}><span><Icon name="share" /></span><div><strong>Export my data</strong><small>Download a copy as a JSON file</small></div><Icon name="chevron" /></button>
           <button className="delete-account-row" onClick={() => setDeleteAccountOpen(true)}><span><Icon name="trash" /></span><div><strong>Delete my account</strong><small>Permanently remove account and family data</small></div><Icon name="chevron" /></button>
         </section>
@@ -1027,7 +1029,7 @@ function PrivacyPolicy({ onBack }: { onBack: () => void }) {
   return (
     <main className="screen policy-screen">
       <Header title="Privacy Policy" onBack={onBack} />
-      <div className="policy-meta"><div><span className="eyebrow">PAGECLARITY</span><strong>Full Privacy Policy</strong><small>Effective December 6, 2026</small></div><button onClick={() => window.open(`${import.meta.env.BASE_URL}privacy-policy.html`, "_blank")}><Icon name="share" size={16} /> Open</button></div>
+      <div className="policy-meta"><div><span className="eyebrow">PAGECLARITY</span><strong>Full Privacy Policy</strong><small>Effective December 9, 2026</small></div><button onClick={() => window.open(`${import.meta.env.BASE_URL}privacy-policy.html`, "_blank")}><Icon name="share" size={16} /> Open</button></div>
       <iframe className="policy-document" src={`${import.meta.env.BASE_URL}privacy-policy.html`} title="PageClarity Privacy Policy" />
     </main>
   );

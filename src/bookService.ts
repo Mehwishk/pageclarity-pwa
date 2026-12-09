@@ -257,6 +257,22 @@ function countNewBook() {
   }
 }
 
+// A random ID for this phone, sent with book checks so the number of books checked per phone
+// can be counted. It says nothing about the parent or child; deleting the app's data makes a new one.
+const DEVICE_KEY = "pageclarity-device";
+export function getDeviceId(): string | undefined {
+  try {
+    let id = window.localStorage.getItem(DEVICE_KEY);
+    if (!id && typeof crypto?.randomUUID === "function") {
+      id = crypto.randomUUID();
+      window.localStorage.setItem(DEVICE_KEY, id);
+    }
+    return id || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function analyzeBook(book: Book, humanToken?: string | null): Promise<Analysis> {
   const { coverUrl: _cover, categories: _categories, ...details } = book;
   const usage = getMonthlyUsage();
@@ -265,7 +281,7 @@ export async function analyzeBook(book: Book, humanToken?: string | null): Promi
   const response = await fetch(`${API_BASE}/api/analyze`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...details, humanToken: humanToken || undefined, savedOnly: savedOnly || undefined }),
+    body: JSON.stringify({ ...details, humanToken: humanToken || undefined, savedOnly: savedOnly || undefined, deviceId: getDeviceId() }),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data?.error || "The analysis service isn't reachable.");

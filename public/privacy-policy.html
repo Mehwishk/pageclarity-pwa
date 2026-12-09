@@ -30,7 +30,7 @@
 <body>
 <main>
   <h1>Privacy Policy</h1>
-  <p class="meta">Effective December 6, 2026 · PageClarity is operated by <span class="fill">[Your name or company name]</span>.</p>
+  <p class="meta">Effective December 9, 2026 · PageClarity is operated by <span class="fill">[Your name or company name]</span>.</p>
 
   <section class="summary">
     <h2>The short version</h2>
@@ -60,6 +60,8 @@
   <h2>3. Information we receive</h2>
   <h3>Books you check</h3>
   <p>To look up and describe a book, its details (title, author, ISBN, publication year and publisher description) are sent to our server. These requests don’t include your account details, child profiles or settings. We save the resulting content description so the same book loads instantly for every parent. These saved descriptions are about books, not people.</p>
+  <h3>How many books are checked from each phone</h3>
+  <p>The app creates a random ID for your phone (or browser) and sends it with each book check. We store that ID with the book checked, the date, and whether the book was already in our library, so we can count how many books are checked from each phone. The ID is not linked to your name, email, child profiles or IP address, and we don’t use it for advertising or share it. Deleting your account in Privacy &amp; Family Data, or clearing the app’s data in your browser, gives your phone a new ID that isn’t connected to the old one.</p>
   <h3>Cover photos</h3>
   <p>If you use cover scanning, the photo you take is sent to our server so the title and author can be read from it. Only the book cover should be in the frame. We don’t store the photo after the title is read.</p>
   <h3>Reports about a result</h3>
@@ -74,7 +76,7 @@
     <tbody>
       <tr><td>Vercel</td><td>Hosts the app and our server functions</td><td>Standard technical request data (such as IP address)</td></tr>
       <tr><td>Anthropic (Claude)</td><td>AI that describes a book’s content and reads cover photos</td><td>Book details, public background text about the book, and cover photos. No account or child information</td></tr>
-      <tr><td>Supabase</td><td>Stores saved book descriptions and parent reports</td><td>Book descriptions and reports, as described above</td></tr>
+      <tr><td>Supabase</td><td>Stores saved book descriptions, parent reports and book-check counts</td><td>Book descriptions, reports, and the random phone ID with the books checked, as described above</td></tr>
       <tr><td>Cloudflare Turnstile</td><td>An automatic check that a real person, not a bot, is using the app</td><td>Technical signals from your browser and device, processed by Cloudflare</td></tr>
       <tr><td>Google Books and Open Library</td><td>Book catalogs used to find books and show covers</td><td>Your browser contacts them directly with your search or the ISBN, so they see your IP address</td></tr>
       <tr><td>Wikipedia and Open Library</td><td>Public background on a book, fetched by our server</td><td>The book’s title and author only</td></tr>
