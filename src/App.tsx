@@ -88,6 +88,36 @@ function Header({ title, onBack, action }: { title: string; onBack?: () => void;
 }
 
 // Thin bar at the top of the main screens (it used to sit at the bottom, where it was easy to miss).
+// Beta feedback: the Google Form, and the link testers pass on to other parents.
+const FEEDBACK_URL = "https://forms.gle/NhP1xP1HM7Yk8knd9";
+const SHARE_URL = "https://www.pageclarity.app";
+
+function BetaButtons({ compact = false }: { compact?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const shareApp = async () => {
+    const text = "PageClarity shows what's in a book before your child reads it. Scan the barcode or type the title.";
+    if (navigator.share) {
+      try { await navigator.share({ title: "PageClarity", text, url: SHARE_URL }); } catch { /* closed the share sheet */ }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} ${SHARE_URL}`);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      window.prompt("Copy this link:", SHARE_URL);
+    }
+  };
+  return (
+    <section className={`beta-section ${compact ? "compact" : ""}`}>
+      {!compact && <div><span className="eyebrow">HELP US IMPROVE</span><h2>You’re testing PageClarity</h2><p>Two minutes of feedback shapes what we build next.</p></div>}
+      {compact && <p className="beta-prompt">Was this result helpful? Tell us what you think.</p>}
+      <button onClick={() => window.open(FEEDBACK_URL, "_blank", "noopener")}><Icon name="sparkle" size={17} /><span><strong>Share feedback</strong><small>A short form, about 2 minutes</small></span><Icon name="chevron" size={16} /></button>
+      <button onClick={shareApp}><Icon name="share" size={17} /><span><strong>{copied ? "Link copied" : "Tell a parent about PageClarity"}</strong><small>{copied ? "Paste it in a message or group chat" : "Share the link with another family"}</small></span><Icon name="chevron" size={16} /></button>
+    </section>
+  );
+}
+
 function TabBar({ active, navigate }: { active?: Screen; navigate: (screen: Screen) => void }) {
   const tabs: { label: string; screen: Screen; icon: IconName }[] = [
     { label: "Home", screen: "home", icon: "home" },
@@ -589,6 +619,7 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
           <p>{analysis ? "This analysis was written by AI from what it knows about the book and the publisher’s description. It can miss nuance or be wrong." : "Analysis uses public book descriptions and reviews. We haven’t independently read every book, and AI may miss nuance."} <button onClick={onFlag}>Flag it for review.</button></p>
         </aside>
         <button className="compare-link" onClick={onCompare}><span><Icon name="book" /> Compare with another book</span><Icon name="chevron" /></button>
+        {analysis && <BetaButtons compact />}
       </div>
       <div className="sticky-action"><PrimaryButton icon="scan" onClick={onScan}>Scan Another Book</PrimaryButton></div>
       {selectedFlag && <div className="sheet-layer" onClick={() => setSelectedFlag(null)}>
@@ -874,6 +905,7 @@ function SettingsOverview({ navigate, addProfile, editProfile, onLogin, onSignup
           <div className="settings-section-heading"><div><span className="eyebrow">PREFERENCES & TRUST</span><h2>App settings</h2></div></div>
           {preferenceRows.map((item) => <button key={item.title} onClick={() => item.title === "Accessibility" ? navigate("accessibility") : item.title === "Privacy & Family Data" ? navigate("privacy") : item.title === "Sources & Methodology" ? navigate("sources") : undefined}><span><Icon name={item.icon} size={18} /></span><div><strong>{item.title}</strong><small>{item.detail}</small></div><Icon name="chevron" size={17} /></button>)}
         </section>
+        <BetaButtons />
         <section className="contact-section">
           <div><span className="eyebrow">NEED A HAND?</span><h2>Contact us</h2><p>Questions, feedback, or a book result that needs a closer look? We’re here to help.</p></div>
           <button onClick={() => { setContactSent(false); setContactOpen(true); }}><Icon name="heart" size={17} /><span><strong>Send us a message</strong><small>Usually answered within 1–2 days</small></span><Icon name="chevron" size={16} /></button>

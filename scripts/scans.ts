@@ -1,6 +1,6 @@
 // How many books are checked from each phone (table scan_events). Free, no AI calls.
 //
-//   npm run scans            totals, every phone, and the most-checked books
+//   npm run scans            totals, repeat use by week, every phone, and the most-checked books
 //
 // A "phone" is the random ID the app makes on each phone or browser; it isn't linked to a
 // name or email. Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.
@@ -38,6 +38,32 @@ async function main() {
   console.log(`Book checks: ${scans.length} from ${phones.size} phone(s) (${newCount} were new books that needed the AI).`);
   console.log(`Last 7 days: ${recent(7).length} checks from ${activePhones(7)} phone(s). Last 30 days: ${recent(30).length} checks from ${activePhones(30)} phone(s).`);
   console.log(`Turned away (phone over its monthly limit): ${scans.filter((scan) => scan.result === "limit").length}.\n`);
+
+  // Repeat use, week by week (weeks start on Monday, UTC). "Returning" = the phone also checked a book in an earlier week.
+  const weekOf = (iso: string) => {
+    const date = new Date(iso);
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+    return date.toISOString().slice(0, 10);
+  };
+  const weeks = new Map<string, Set<string>>();
+  for (const scan of scans) {
+    const week = weekOf(scan.created_at);
+    weeks.set(week, (weeks.get(week) ?? new Set()).add(scan.device_id));
+  }
+  const firstWeek = new Map<string, string>();
+  for (const [id, phone] of phones) firstWeek.set(id, weekOf(phone.first));
+  const activeWeeks = new Map<string, number>();
+  for (const ids of weeks.values()) for (const id of ids) activeWeeks.set(id, (activeWeeks.get(id) ?? 0) + 1);
+  const repeatPhones = [...activeWeeks.values()].filter((count) => count >= 2).length;
+  console.log("Repeat use by week (the number to watch: do parents come back?):");
+  console.log("  week of     active  new  returning");
+  for (const week of [...weeks.keys()].sort().slice(-12)) {
+    const ids = [...weeks.get(week)!];
+    const fresh = ids.filter((id) => firstWeek.get(id) === week).length;
+    console.log(`  ${week}  ${String(ids.length).padStart(6)}  ${String(fresh).padStart(3)}  ${String(ids.length - fresh).padStart(9)}`);
+  }
+  console.log(`Phones that came back in 2 or more different weeks: ${repeatPhones} of ${phones.size} (${Math.round((repeatPhones / phones.size) * 100)}%).\n`);
 
   console.log("Per phone (most checks first):");
   console.log("  phone     checks  books  new  first seen  last seen");

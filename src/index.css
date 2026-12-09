@@ -5624,3 +5624,68 @@ html:not(.screen-reader-detail) .sr-context { display: none; }
 .active-child-button.initial-only span.child-0 { background: var(--teal); }
 .active-child-button.initial-only span.child-1 { background: var(--sky); }
 .active-child-button.initial-only span.child-2 { background: var(--amber); }
+
+/* ===== Beta: feedback + tell a parent (Profile and Results) ===== */
+.beta-section {
+  padding: 20px 20px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.beta-section h2 {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 4px 0;
+}
+.beta-section p {
+  font-size: 13px;
+  color: var(--mid);
+  line-height: 1.5;
+  margin: 0;
+}
+.beta-section.compact {
+  padding: 4px 16px 16px;
+}
+.beta-section .beta-prompt {
+  font-weight: 600;
+  color: var(--ink);
+}
+.beta-section > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  text-align: left;
+  width: 100%;
+}
+.beta-section > button:hover {
+  border-color: var(--teal);
+}
+.beta-section > button svg:first-child {
+  color: var(--teal);
+  flex-shrink: 0;
+}
+.beta-section > button svg:last-child {
+  color: var(--mid);
+  flex-shrink: 0;
+}
+.beta-section > button span {
+  flex: 1;
+}
+.beta-section > button strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  display: block;
+}
+.beta-section > button small {
+  font-size: 12px;
+  color: var(--mid);
+  display: block;
+}

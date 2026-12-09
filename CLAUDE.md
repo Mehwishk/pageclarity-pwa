@@ -105,6 +105,9 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
   SHA-256 is in the repo (public), the code itself is not. The phone counts
   cache misses (`X-PageClarity-Cache: miss`) in localStorage `pageclarity-usage`; over the limit it sends `savedOnly: true` and
   /api/analyze serves saved books only (429 `phone_limit` otherwise). Clearing the browser resets it; real limits need accounts.
+- **Beta feedback:** `BetaButtons` in App.tsx ("Share feedback" opens the Google Form `FEEDBACK_URL`; "Tell a parent" uses the
+  phone's share sheet, else copies the link). Shown on Profile (above Contact us) and at the bottom of Results.
+  `npm run scans` also prints repeat use by week (active / new / returning phones) and how many phones came back in 2+ weeks.
 - **Wording check:** `npm run audit-wording [-- --redo]` (GitHub Actions: "Check saved wording") lists saved analyses with
   outdated or judgmental wording (LGBTQ+ wording, and judging words like "objectionable" or "a clean read" in any text), or a rating above None that rests on a guess ("may mention"); `--redo` deletes them so they are analyzed again. No AI calls.
 - **Book checks per phone:** the app sends a random phone ID (`getDeviceId()` in bookService.ts, localStorage
