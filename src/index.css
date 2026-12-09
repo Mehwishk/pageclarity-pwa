@@ -5557,3 +5557,32 @@ html.high-contrast :focus-visible { outline: 3px solid #000; outline-offset: 2px
 
 /* Screen-reader detail off: drop the extra spoken descriptions. */
 html:not(.screen-reader-detail) .sr-context { display: none; }
+
+/* ===== Tab bar at the top (thin): Home / History / Profile, also on Book Results ===== */
+.tab-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  gap: 4px;
+  height: 40px;
+  padding: 0 12px;
+  align-items: stretch;
+  background: var(--bg);
+  border-top: 0;
+  border-bottom: 1px solid var(--rule);
+}
+.tab-bar button {
+  flex-direction: row;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 4px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  font-size: 12.5px;
+}
+.tab-bar button svg { width: 16px; height: 16px; }
+.tab-bar button.active {
+  background: none;
+  font-weight: 600;
+  border-bottom-color: var(--teal);
+}

@@ -87,15 +87,16 @@ function Header({ title, onBack, action }: { title: string; onBack?: () => void;
   );
 }
 
-function TabBar({ active, navigate }: { active: Screen; navigate: (screen: Screen) => void }) {
+// Thin bar at the top of the main screens (it used to sit at the bottom, where it was easy to miss).
+function TabBar({ active, navigate }: { active?: Screen; navigate: (screen: Screen) => void }) {
   const tabs: { label: string; screen: Screen; icon: IconName }[] = [
     { label: "Home", screen: "home", icon: "home" },
     { label: "History", screen: "history", icon: "clock" },
-    { label: "Settings", screen: "settings", icon: "settings" },
+    { label: "Profile", screen: "settings", icon: "user" },
   ];
   return (
     <nav className="tab-bar" aria-label="Primary navigation">
-      {tabs.map((tab) => <button key={tab.label} className={active === tab.screen ? "active" : ""} onClick={() => navigate(tab.screen)}><Icon name={tab.icon} /><span>{tab.label}</span></button>)}
+      {tabs.map((tab) => <button key={tab.label} className={active === tab.screen ? "active" : ""} aria-current={active === tab.screen ? "page" : undefined} onClick={() => navigate(tab.screen)}><Icon name={tab.icon} /><span>{tab.label}</span></button>)}
     </nav>
   );
 }
@@ -109,7 +110,7 @@ const categories: { name: string; status: string; tone: string; icon: IconName; 
   { name: "Mature Themes", status: "Mild", tone: "mild", icon: "sparkle", presence: "Recurring", intensity: "Gentle", context: "The story includes mortality, grief, and accepting the natural cycle of life." },
 ];
 
-function Home({ onSearch, onFind, onProfile, onBookstore, onLogin, onSignup }: { onSearch: (query: string) => void; onFind: (query: string) => void; onProfile: () => void; onBookstore: () => void; onLogin: () => void; onSignup: () => void }) {
+function Home({ onSearch, onFind, onProfile, onBookstore, onLogin, onSignup, navigate }: { onSearch: (query: string) => void; onFind: (query: string) => void; onProfile: () => void; onBookstore: () => void; onLogin: () => void; onSignup: () => void; navigate: (screen: Screen) => void }) {
   const [query, setQuery] = useState("");
   const submitSearch = (event?: FormEvent) => {
     event?.preventDefault();
@@ -148,6 +149,7 @@ function Home({ onSearch, onFind, onProfile, onBookstore, onLogin, onSignup }: {
           <span>{activeChild ? activeChild.name.charAt(0).toUpperCase() : <Icon name="user" size={15} />}</span><strong>{activeChild?.name || "Add child"}</strong><Icon name="chevron" size={14} />
         </button> : <div className="guest-entry"><div className="active-child-button guest" aria-label="Guest mode"><span><Icon name="user" size={15} /></span><strong>Guest</strong></div><div className="guest-auth-links"><button onClick={onSignup}>Create account</button><i>or</i><button onClick={onLogin}>Log in</button></div></div>}
       </header>
+      <TabBar active="home" navigate={navigate} />
       <section className="hero">
         <span className="eyebrow">YOUR FAMILY READING GUIDE</span>
         <h1>Look beyond<br />the <em>cover.</em></h1>
@@ -385,7 +387,7 @@ function fitFor(analysis: Analysis, settings: FlagSettings) {
 const coverTones = ["cw", "wr", "tg"];
 const coverTone = (key: string) => coverTones[[...key].reduce((sum, char) => sum + char.charCodeAt(0), 0) % coverTones.length];
 
-function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisError, onRetry }: { onBack: () => void; onScan: () => void; onCompare: () => void; onFlag: () => void; book?: Book | null; analysis?: Analysis | null; analysisError?: string | null; onRetry?: () => void }) {
+function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisError, onRetry, navigate }: { onBack: () => void; onScan: () => void; onCompare: () => void; onFlag: () => void; book?: Book | null; analysis?: Analysis | null; analysisError?: string | null; onRetry?: () => void; navigate: (screen: Screen) => void }) {
   // Real analysis when available; otherwise the built-in Charlotte's Web demo.
   const resultCategories: typeof categories = analysis
     ? analysis.categories.map((item) => ({ ...item, icon: categoryIcons[item.name] || "book", tone: statusTone[item.status] || "mild" }))
@@ -516,6 +518,7 @@ function Results({ onBack, onScan, onCompare, onFlag, book, analysis, analysisEr
   return (
     <main className="screen results-screen">
       <Header title="Book Results" onBack={onBack} action={<button className="icon-button" aria-label="Share"><Icon name="share" /></button>} />
+      <TabBar navigate={navigate} />
       <div className="scroll-content">
         <section className="result-hero">
           <div className="result-backdrop"><span>{displayTitle.toUpperCase()}</span></div>
@@ -647,6 +650,7 @@ function History({ navigate, onOpen }: { navigate: (screen: Screen) => void; onO
   const settings = readFlagSettings(profile);
   return (
     <main className="screen history-screen">
+      <TabBar active="history" navigate={navigate} />
       <div className="page-heading"><span className="eyebrow">YOUR LIBRARY</span><h1>Scan History</h1><p>{entries.length ? `Books you’ve checked on this device, viewed for ${profile.name === "Guest" ? "your reader" : profile.name}.` : "Books you check will appear here."}</p></div>
       {entries.length === 0 ? <div className="history-empty">
         <Icon name="book" size={30} />
@@ -662,10 +666,9 @@ function History({ navigate, onOpen }: { navigate: (screen: Screen) => void; onO
             <div className="history-status"><span className={fit.tone}>{fit.verdict}</span><Icon name="chevron" size={18} /></div>
           </button>;
         })}
-        <p className="history-note">Saved only on this phone. You can delete it in Settings → Privacy.</p>
+        <p className="history-note">Saved only on this phone. You can delete it in Profile → Privacy.</p>
         {(() => { const usage = getMonthlyUsage(); return <p className="history-note usage-note">New books checked this month: {usage.newBooks} of {usage.limit}{isOwnerPhone() ? ` (owner allowance: about $${(usage.newBooks * COST_PER_NEW_BOOK).toFixed(2)} at most, warning at ${OWNER_WARN_AT})` : ""}. Books other parents already checked don’t count.</p>; })()}
       </div>}
-      <TabBar active="history" navigate={navigate} />
     </main>
   );
 }
@@ -838,8 +841,9 @@ function SettingsOverview({ navigate, addProfile, editProfile, onLogin, onSignup
   };
   return (
     <main className="screen settings-overview">
+      <TabBar active="settings" navigate={navigate} />
       <div className="settings-overview-scroll">
-        <header className="settings-heading"><span className="eyebrow">PAGECLARITY</span><h1>Your Account</h1></header>
+        <header className="settings-heading"><span className="eyebrow">PAGECLARITY</span><h1>Your Profile</h1></header>
         {account ? <section className="parent-card" onClick={() => setEditingAccount(true)}>
           <div className="parent-avatar">{account.name.split(" ").map((part) => part.charAt(0)).join("").slice(0, 2).toUpperCase()}<i /></div>
           <div><span>Parent account</span><strong>{account.name}</strong><small>{account.email}</small></div>
@@ -872,7 +876,6 @@ function SettingsOverview({ navigate, addProfile, editProfile, onLogin, onSignup
         </section>
         <div className="account-note"><Logo /><p>PageClarity never sells family reading data.</p>{isAuthenticated && <button onClick={onSignOut}>Sign out</button>}</div>
       </div>
-      <TabBar active="settings" navigate={navigate} />
       {deleteProfile && <div className="sheet-layer" onClick={() => setDeleteProfile(null)}>
         <section className="delete-sheet" onClick={(event) => event.stopPropagation()}>
           <div className="delete-mark"><Icon name="trash" /></div>
@@ -1091,7 +1094,7 @@ function AuthScreen({ mode, onBack, onSwitch, onComplete }: { mode: "login" | "s
     event.preventDefault();
     if (!email || !password || (isSignup && !name)) return;
     // Accounts live on this phone only, so logging in can't look up a name: keep the one saved
-    // for this email, or start from the email (the parent can change it in Settings).
+    // for this email, or start from the email (the parent can change it in Profile).
     const saved = (() => { try { return JSON.parse(window.localStorage.getItem("pageclarity-account") || "null"); } catch { return null; } })();
     const loginName = saved?.email?.toLowerCase() === email.toLowerCase() && saved?.name && saved.name !== "Sarah Mitchell" ? saved.name : nameFromEmail(email);
     const account = { name: isSignup ? name.trim() : loginName, email };
@@ -1617,11 +1620,11 @@ export default function App() {
   return (
     <div className="app-shell">
       <div className="phone">
-        {screen === "home" && <><Home onSearch={startBookAnalysis} onFind={findBook} onProfile={() => setScreen("settings")} onBookstore={() => setScreen("bookstore")} onLogin={() => setScreen("login")} onSignup={() => setScreen("signup")} /><TabBar active="home" navigate={setScreen} /></>}
+        {screen === "home" && <><Home onSearch={startBookAnalysis} onFind={findBook} onProfile={() => setScreen("settings")} onBookstore={() => setScreen("bookstore")} onLogin={() => setScreen("login")} onSignup={() => setScreen("signup")} navigate={setScreen} /></>}
         {screen === "choose" && <BookChooser query={chooseQuery} onBack={() => goBack()} onPick={(picked) => startBookAnalysis(`${picked.title} ${picked.authors[0] || ""}`.trim(), picked)} onLookupAnyway={() => startBookAnalysis(chooseQuery)} />}
         {screen === "guestSetup" && <GuestSetup onBack={() => goBack()} onContinue={() => setScreen("loading")} />}
         {screen === "loading" && <Loading step={loadingStep} error={lookupError} onBack={() => { setLookupError(null); goBack(returnScreen); }} />}
-        {screen === "results" && <Results book={book} analysis={analysis} analysisError={analysisError} onRetry={retryAnalysis} onBack={() => goBack(resultsBack)} onScan={() => setScreen("bookstore")} onCompare={() => openCompare("results")} onFlag={() => { setContactContext("review"); setScreen("contact"); }} />}
+        {screen === "results" && <Results navigate={setScreen} book={book} analysis={analysis} analysisError={analysisError} onRetry={retryAnalysis} onBack={() => goBack(resultsBack)} onScan={() => setScreen("bookstore")} onCompare={() => openCompare("results")} onFlag={() => { setContactContext("review"); setScreen("contact"); }} />}
         {screen === "history" && <History navigate={setScreen} onOpen={(entry) => openSaved(entry, "history")} />}
         {screen === "settings" && <SettingsOverview navigate={setScreen} addProfile={() => { setEditingProfileId(null); setScreen("profile"); }} editProfile={(id) => { setEditingProfileId(id); setScreen("profile"); }} onLogin={() => setScreen("login")} onSignup={() => setScreen("signup")} onSignOut={signOut} />}
         {screen === "profile" && <ProfileEditor navigate={setScreen} editId={editingProfileId} />}

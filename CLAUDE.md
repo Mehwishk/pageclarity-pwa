@@ -132,7 +132,7 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
 
 ## Screen Map — All Screens & Components
 
-**home** Logo, hero, scan trigger, ISBN search field, "On parents' shelves" chips. Tab bar at bottom.
+**home** Logo, hero, scan trigger, ISBN search field, "On parents' shelves" chips. Thin tab bar (Home / History / Profile) at the top, under the header.
 
 .home-screen .home-header .hero .scan-stage .finder .shelf-section
 
@@ -144,16 +144,16 @@ Cover mode: shutter -> POST /api/identify-cover (photo -> title/author) -> same 
 
 .loading-screen .loader .loading-steps
 
-**results ✓** Book result: cover, clarity score, 6-tile content spectrum, editorial note, discussion starters, trust block, compare link. Bottom sheets: flag detail, profile lens switcher (lists the other child profiles too; picking one makes that child active and re-scores the book for them), feedback form.
+**results ✓** Book result (thin tab bar under the header): cover, clarity score, 6-tile content spectrum, editorial note, discussion starters, trust block, compare link. Bottom sheets: flag detail, profile lens switcher (lists the other child profiles too; picking one makes that child active and re-scores the book for them), feedback form.
 
 .results-screen .clarity-strip .spectrum .spectrum-tile .flag-sheet .profile-sheet
 
 **history** Books analyzed on this device (src/history.ts), with fit score/verdict for the active profile. Opening one reuses
-the saved analysis (no API call). Empty state with a scan button. Tab bar at bottom.
+the saved analysis (no API call). Empty state with a scan button. Thin tab bar (Home / History / Profile) at the top, under the header.
 
 .history-screen .history-list .history-card
 
-**settings ✓** Account card (guest → sign-up CTA / logged-in → parent info), child profile list, app menu (Accessibility, Privacy, Sources). Tab bar at bottom.
+**settings ✓** (shown to parents as "Profile": tab label and "Your Profile" heading; the screen id stays `settings`) Account card (guest → sign-up CTA / logged-in → parent info), child profile list, app menu (Accessibility, Privacy, Sources). Thin tab bar (Home / History / Profile) at the top, under the header.
 
 .settings-overview .guest-account-card .parent-card .child-summary .settings-menu
 
